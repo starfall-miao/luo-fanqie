@@ -388,7 +388,6 @@ class _HabitDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final surfaces = context.surfaces;
     final color = AppPalette.tag(area);
     return InkWell(
