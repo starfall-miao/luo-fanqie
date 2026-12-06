@@ -98,10 +98,14 @@ jobs:
           # git describe 拿不到上一个版本，导致每次都退化成"最近提交"而非增量改动。
           git fetch --tags --force --quiet || true
           VERSION="$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}' | cut -d'+' -f1)"
-          TAG="v${VERSION}-ci.${RUN_NUMBER}"
+          # 版本号对齐既有发布规范 vX.Y.Z-beta.N：取当前版本已有的最大 beta.N 并 +1，
+          # 与手动发布的 beta.1、beta.2… 连号且不冲突（标题也与既有 Beta 保持一致）。
+          LAST_BETA="$(git tag --list "v${VERSION}-beta.*" | sed -E "s/^v${VERSION}-beta\.//" | grep -E '^[0-9]+$' | sort -n | tail -1)"
+          NEXT_BETA=$(( ${LAST_BETA:-0} + 1 ))
+          TAG="v${VERSION}-beta.${NEXT_BETA}"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "TAG=${TAG}" >> "$GITHUB_ENV"
-          echo "TITLE=落·番茄 ${VERSION} · CI 构建#${RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "TITLE=落·番茄 ${VERSION} · Beta" >> "$GITHUB_ENV"
           # 上一个 tag 作为改动区间起点；没有任何 tag 时退化为最近 30 条提交。
           PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
           {
