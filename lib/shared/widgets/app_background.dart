@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../features/settings/providers/settings_controller.dart';
+import 'decor/background_pattern.dart';
 
 /// 全局暖色渐变背景，叠上两团柔和的落日辉光。
 class AppBackground extends StatelessWidget {
@@ -12,6 +15,10 @@ class AppBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
     final scheme = Theme.of(context).colorScheme;
+    // 装饰纹理跟随设置；只在切换纹理时才会重建这一层。
+    final pattern = context.select<SettingsController, BackgroundPattern>(
+      (controller) => controller.settings.backgroundPattern,
+    );
     final overlayTop = surfaces.canvasTop.withValues(
       alpha: context.isDark ? 0.55 : 0.58,
     );
@@ -45,6 +52,13 @@ class AppBackground extends StatelessWidget {
               end: Alignment.bottomCenter,
               colors: [overlayTop, overlayBottom],
             ),
+          ),
+        ),
+        // 装饰纹理叠在压暗层之上、光斑之下，保证低透明度下依然清晰可辨。
+        Positioned.fill(
+          child: PatternBackdrop(
+            pattern: pattern,
+            color: scheme.primary,
           ),
         ),
         Positioned(

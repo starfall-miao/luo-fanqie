@@ -6,6 +6,7 @@ import 'package:luo_fanqie_app/core/utils/date_utils.dart';
 import 'package:luo_fanqie_app/core/storage/key_value_storage.dart';
 import 'package:luo_fanqie_app/features/settings/models/app_settings.dart';
 import 'package:luo_fanqie_app/features/settings/providers/settings_controller.dart';
+import 'package:luo_fanqie_app/shared/widgets/decor/background_pattern.dart';
 import 'package:luo_fanqie_app/features/stats/models/focus_session.dart';
 import 'package:luo_fanqie_app/features/stats/models/interruption_event.dart';
 import 'package:luo_fanqie_app/features/stats/providers/stats_controller.dart';
@@ -212,6 +213,52 @@ void main() {
       );
       controller.markAutoLockStarted(today);
       expect(controller.nextAutoLockTime(today), DateTime(2026, 11, 9, 9));
+    });
+
+    test('自动锁机、天气背景与目标应用可持久化（回归）', () {
+      final storage = MemoryStorage();
+      final controller = SettingsController(storage);
+      controller.setAutoLockEnabled(true);
+      controller.setAutoLockTime(22, 30);
+      controller.setAutoLockMinutes(600);
+      controller.setWeatherBackgroundEnabled(true);
+      controller.setWeatherCity('杭州');
+      controller.setTargetApp(packageName: 'com.example.focus', label: '示例');
+      final restored = SettingsController(storage);
+      expect(restored.settings.autoLockEnabled, isTrue);
+      expect(restored.settings.autoLockHour, 22);
+      expect(restored.settings.autoLockMinute, 30);
+      expect(restored.settings.autoLockMinutes, 600);
+      expect(restored.settings.weatherBackgroundEnabled, isTrue);
+      expect(restored.settings.weatherCity, '杭州');
+      expect(restored.settings.targetAppPackage, 'com.example.focus');
+      expect(restored.settings.targetAppLabel, '示例');
+    });
+
+    test('设置 JSON 往返保留全部字段', () {
+      const settings = AppSettings(
+        autoLockEnabled: true,
+        autoLockHour: 23,
+        autoLockMinute: 15,
+        autoLockMinutes: 90,
+        autoLockLastDate: '2026-12-05',
+        weatherBackgroundEnabled: true,
+        weatherCity: '北京',
+        targetAppPackage: 'com.example.app',
+        targetAppLabel: '示例应用',
+        backgroundPattern: BackgroundPattern.contours,
+      );
+      final restored = AppSettings.decode(settings.encode());
+      expect(restored.autoLockEnabled, isTrue);
+      expect(restored.autoLockHour, 23);
+      expect(restored.autoLockMinute, 15);
+      expect(restored.autoLockMinutes, 90);
+      expect(restored.autoLockLastDate, '2026-12-05');
+      expect(restored.weatherBackgroundEnabled, isTrue);
+      expect(restored.weatherCity, '北京');
+      expect(restored.targetAppPackage, 'com.example.app');
+      expect(restored.targetAppLabel, '示例应用');
+      expect(restored.backgroundPattern, BackgroundPattern.contours);
     });
 
     test('损坏的设置数据回退默认值', () {

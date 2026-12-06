@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/decor/background_pattern.dart';
+import '../../../shared/widgets/decor/decor_hero.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../../growth/providers/growth_controller.dart';
 import '../../integration/services/target_app_service.dart';
@@ -40,10 +42,13 @@ class TodayPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PageHeader(
-                  eyebrow: '今日',
+                DecorHero(
+                  eyebrow: '今日 · ${now.month}月${now.day}日',
                   title: '今天，先做最重要的一件事',
-                  subtitle: '${now.month}月${now.day}日 · 番茄 ToDo 增强工作台',
+                  subtitle:
+                      '番茄 ToDo 增强工作台 · 今日已专注 ${stats.todayMinutes} 分钟',
+                  accentIcon: Icons.local_fire_department_rounded,
+                  pattern: BackgroundPattern.contours,
                   trailing: InfoPill(
                     icon: Icons.local_fire_department_rounded,
                     label: '${stats.streak} 天',

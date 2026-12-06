@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/immersive/immersive_mode_service.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/decor/background_pattern.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../../../shared/widgets/tomato_mark.dart';
 import '../../settings/models/app_settings.dart';
@@ -620,6 +621,70 @@ class _SettingsPageState extends State<SettingsPage> {
                                     settingsController.setThemeMode(mode),
                               ),
                             ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SoftCard(
+                      padding: const EdgeInsets.all(14),
+                      radius: 16,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.palette_outlined,
+                                size: 18,
+                                color: context.surfaces.muted,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '背景纹理',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '纯矢量绘制，不增加安装包体积',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: context.surfaces.faint,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                settings.backgroundPattern.label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: context.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final pattern in BackgroundPattern.values)
+                                _PatternChip(
+                                  pattern: pattern,
+                                  selected:
+                                      settings.backgroundPattern == pattern,
+                                  onTap: () => settingsController
+                                      .setBackgroundPattern(pattern),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -1305,6 +1370,61 @@ class _SwitchRow extends StatelessWidget {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PatternChip extends StatelessWidget {
+  const _PatternChip({
+    required this.pattern,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final BackgroundPattern pattern;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final surfaces = context.surfaces;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? scheme.primary.withValues(alpha: context.isDark ? 0.2 : 0.1)
+              : surfaces.cardMuted.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? scheme.primary.withValues(alpha: 0.35)
+                : surfaces.border.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              pattern.icon,
+              size: 16,
+              color: selected ? scheme.primary : surfaces.muted,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              pattern.label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? scheme.primary : surfaces.muted,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

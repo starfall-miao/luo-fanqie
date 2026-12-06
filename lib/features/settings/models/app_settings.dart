@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../../shared/widgets/decor/background_pattern.dart';
+
 /// 外观模式，与 Flutter 的 ThemeMode 解耦，便于持久化。
 enum AppThemeMode { system, light, dark }
 
@@ -23,6 +25,7 @@ class AppSettings {
     this.strictExitMonth = '',
     this.strictExitUsed = 0,
     this.themeMode = AppThemeMode.system,
+    this.backgroundPattern = BackgroundPattern.dots,
     this.glassEffects = false,
     this.companionEnabled = true,
     this.whitelistPackages = const <String>[],
@@ -58,6 +61,9 @@ class AppSettings {
   final int strictExitUsed;
 
   final AppThemeMode themeMode;
+
+  /// 全局背景装饰纹理，纯矢量绘制，不增加安装包体积。
+  final BackgroundPattern backgroundPattern;
 
   /// 毛玻璃需要实时采样背景，低端设备容易掉帧；默认关闭。
   final bool glassEffects;
@@ -146,6 +152,36 @@ class AppSettings {
         (mode) => mode.name == json['themeMode'],
         orElse: () => AppThemeMode.system,
       ),
+      backgroundPattern: BackgroundPattern.values.firstWhere(
+        (pattern) => pattern.name == json['backgroundPattern'],
+        orElse: () => BackgroundPattern.dots,
+      ),
+      autoLockEnabled: json['autoLockEnabled'] as bool? ?? false,
+      autoLockHour: _clamp(
+        (json['autoLockHour'] as num?)?.toInt() ?? 21,
+        0,
+        23,
+        fallback.autoLockHour,
+      ),
+      autoLockMinute: _clamp(
+        (json['autoLockMinute'] as num?)?.toInt() ?? 0,
+        0,
+        59,
+        fallback.autoLockMinute,
+      ),
+      autoLockMinutes: _clamp(
+        (json['autoLockMinutes'] as num?)?.toInt() ?? 480,
+        5,
+        720,
+        fallback.autoLockMinutes,
+      ),
+      autoLockLastDate: json['autoLockLastDate'] as String? ?? '',
+      weatherBackgroundEnabled:
+          json['weatherBackgroundEnabled'] as bool? ?? false,
+      weatherCity: json['weatherCity'] as String? ?? '上海',
+      targetAppPackage:
+          json['targetAppPackage'] as String? ?? 'com.plan.kot32.tomatotime',
+      targetAppLabel: json['targetAppLabel'] as String? ?? '番茄 ToDo',
     );
   }
 
@@ -195,6 +231,7 @@ class AppSettings {
     'targetAppPackage': targetAppPackage,
     'targetAppLabel': targetAppLabel,
     'themeMode': themeMode.name,
+    'backgroundPattern': backgroundPattern.name,
   };
 
   AppSettings copyWith({
@@ -228,6 +265,7 @@ class AppSettings {
     String? targetAppPackage,
     String? targetAppLabel,
     AppThemeMode? themeMode,
+    BackgroundPattern? backgroundPattern,
   }) {
     return AppSettings(
       focusMinutes: focusMinutes ?? this.focusMinutes,
@@ -262,6 +300,7 @@ class AppSettings {
       targetAppPackage: targetAppPackage ?? this.targetAppPackage,
       targetAppLabel: targetAppLabel ?? this.targetAppLabel,
       themeMode: themeMode ?? this.themeMode,
+      backgroundPattern: backgroundPattern ?? this.backgroundPattern,
     );
   }
 }

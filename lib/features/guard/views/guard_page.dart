@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../../core/immersive/immersive_mode_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/decor/background_pattern.dart';
+import '../../../shared/widgets/decor/decor_hero.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../../stats/services/app_usage_service.dart';
 import '../../guard/services/auto_lock_service.dart';
@@ -216,14 +218,17 @@ class _GuardPageState extends State<GuardPage> with WidgetsBindingObserver {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PageHeader(
+                DecorHero(
                   eyebrow: '守护',
                   title: '把手机交给落落',
                   subtitle: '检测番茄 ToDo、系统权限、锁机与白名单。',
-                  trailing: IconButton(
-                    onPressed: _loading ? null : _loadStatuses,
+                  accentIcon: Icons.shield_rounded,
+                  pattern: BackgroundPattern.grid,
+                  trailing: CircleIconButton(
+                    icon: Icons.refresh_rounded,
                     tooltip: '刷新权限状态',
-                    icon: const Icon(Icons.refresh_rounded),
+                    size: 44,
+                    onPressed: _loading ? null : _loadStatuses,
                   ),
                 ),
                 const SizedBox(height: 16),

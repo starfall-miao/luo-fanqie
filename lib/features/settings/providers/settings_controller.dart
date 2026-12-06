@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 
 import '../../../core/storage/key_value_storage.dart';
+import '../../../shared/widgets/decor/background_pattern.dart';
 import '../models/app_settings.dart';
 
 class SettingsController extends ChangeNotifier {
@@ -161,6 +162,16 @@ class SettingsController extends ChangeNotifier {
 
   void setThemeMode(AppThemeMode value) =>
       _apply(_settings.copyWith(themeMode: value));
+
+  void setBackgroundPattern(BackgroundPattern value) =>
+      _apply(_settings.copyWith(backgroundPattern: value));
+
+  /// 点一下循环切换到下一个纹理，返回切换后的值，方便界面即时反馈。
+  BackgroundPattern cycleBackgroundPattern() {
+    final next = _settings.backgroundPattern.next;
+    _apply(_settings.copyWith(backgroundPattern: next));
+    return next;
+  }
 
   void resetToDefaults() => _apply(const AppSettings());
 }

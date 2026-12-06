@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/decor/background_pattern.dart';
+import '../../../shared/widgets/decor/decor_hero.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../models/growth_item.dart';
 import '../models/life_area.dart';
@@ -38,10 +40,12 @@ class _GrowthPageState extends State<GrowthPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PageHeader(
+                DecorHero(
                   eyebrow: '成长',
                   title: '长期成长',
                   subtitle: '番茄 ToDo 管一颗番茄，这里管一整个阶段的自己。',
+                  accentIcon: Icons.trending_up_rounded,
+                  pattern: BackgroundPattern.bokeh,
                   trailing: CircleIconButton(
                     icon: Icons.add_rounded,
                     tooltip: '添加成长项目',
