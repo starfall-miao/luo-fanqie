@@ -183,15 +183,21 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
 
   void _handleTimer() {
     final timer = _timer;
-    if (timer == null || _completed) return;
+    if (timer == null) return;
+    // 休息阶段正在跑（自动开始休息）：这时应显示休息倒计时。
+    final breakRunning = timer.isRunning && !timer.isFocus;
     if (timer.completedInCycle > _lastCompletedInCycle) {
       _lastCompletedInCycle = timer.completedInCycle;
-      setState(() => _completed = true);
       // 自然结束：先释放通知静音与任务锁定，保留守护到点回跳的能力。
       unawaited(_immersive.stopDnd());
       unawaited(_immersive.stopNotificationGuard());
       unawaited(_immersive.stopLockTask());
       unawaited(_immersive.clearKeepScreenOn());
+      // 自动开始休息时让位给休息倒计时；未自动开始则保留完成庆祝。
+      setState(() => _completed = !breakRunning);
+    } else if (_completed && breakRunning) {
+      // 自动开始的休息已跑起来，别让完成庆祝永久盖住它。
+      setState(() => _completed = false);
     }
   }
 
