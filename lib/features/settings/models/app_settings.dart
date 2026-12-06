@@ -5,6 +5,22 @@ import '../../../shared/widgets/decor/background_pattern.dart';
 /// 外观模式，与 Flutter 的 ThemeMode 解耦，便于持久化。
 enum AppThemeMode { system, light, dark }
 
+/// 主模式：决定首页强调「联动守护」还是「独立专注工作台」。
+/// 两种模式下全部功能都保留，模式只改变首页的强调与入口显隐。
+enum PrimaryMode { guard, standalone }
+
+extension PrimaryModeX on PrimaryMode {
+  String get label => switch (this) {
+    PrimaryMode.guard => '联动守护',
+    PrimaryMode.standalone => '独立工作台',
+  };
+
+  String get hint => switch (this) {
+    PrimaryMode.guard => '围绕番茄 ToDo 检测、权限与锁机守护',
+    PrimaryMode.standalone => '以落·番茄自带计时与待办为主',
+  };
+}
+
 class AppSettings {
   const AppSettings({
     this.focusMinutes = 25,
@@ -38,6 +54,7 @@ class AppSettings {
     this.weatherCity = '上海',
     this.targetAppPackage = 'com.plan.kot32.tomatotime',
     this.targetAppLabel = '番茄 ToDo',
+    this.primaryMode = PrimaryMode.guard,
   });
 
   final int focusMinutes;
@@ -89,6 +106,9 @@ class AppSettings {
   /// 被增强的第三方应用。
   final String targetAppPackage;
   final String targetAppLabel;
+
+  /// 主模式：守护 / 独立，只影响首页强调，不删任何功能。
+  final PrimaryMode primaryMode;
 
   static const defaults = AppSettings();
 
@@ -182,6 +202,10 @@ class AppSettings {
       targetAppPackage:
           json['targetAppPackage'] as String? ?? 'com.plan.kot32.tomatotime',
       targetAppLabel: json['targetAppLabel'] as String? ?? '番茄 ToDo',
+      primaryMode: PrimaryMode.values.firstWhere(
+        (mode) => mode.name == json['primaryMode'],
+        orElse: () => PrimaryMode.guard,
+      ),
     );
   }
 
@@ -232,6 +256,7 @@ class AppSettings {
     'targetAppLabel': targetAppLabel,
     'themeMode': themeMode.name,
     'backgroundPattern': backgroundPattern.name,
+    'primaryMode': primaryMode.name,
   };
 
   AppSettings copyWith({
@@ -266,6 +291,7 @@ class AppSettings {
     String? targetAppLabel,
     AppThemeMode? themeMode,
     BackgroundPattern? backgroundPattern,
+    PrimaryMode? primaryMode,
   }) {
     return AppSettings(
       focusMinutes: focusMinutes ?? this.focusMinutes,
@@ -301,6 +327,7 @@ class AppSettings {
       targetAppLabel: targetAppLabel ?? this.targetAppLabel,
       themeMode: themeMode ?? this.themeMode,
       backgroundPattern: backgroundPattern ?? this.backgroundPattern,
+      primaryMode: primaryMode ?? this.primaryMode,
     );
   }
 }

@@ -36,6 +36,7 @@ class TodayPage extends StatelessWidget {
     final stats = context.watch<StatsController>();
     final timer = context.watch<PomodoroController>();
     final now = DateTime.now();
+    final standalone = settings.primaryMode == PrimaryMode.standalone;
     return SafeArea(
       bottom: false,
       child: SingleChildScrollView(
@@ -49,9 +50,12 @@ class TodayPage extends StatelessWidget {
                 DecorHero(
                   eyebrow: '今日 · ${now.month}月${now.day}日',
                   title: '今天，先做最重要的一件事',
-                  subtitle:
-                      '番茄 ToDo 增强工作台 · 已连续专注 ${stats.streak} 天',
-                  accentIcon: Icons.local_fire_department_rounded,
+                  subtitle: standalone
+                      ? '独立专注工作台 · 已连续专注 ${stats.streak} 天'
+                      : '番茄 ToDo 增强工作台 · 已连续专注 ${stats.streak} 天',
+                  accentIcon: standalone
+                      ? Icons.timer_outlined
+                      : Icons.local_fire_department_rounded,
                   pattern: BackgroundPattern.contours,
                   trailing: InfoPill(
                     icon: Icons.local_fire_department_rounded,
@@ -76,6 +80,7 @@ class TodayPage extends StatelessWidget {
                     );
                     final side = _SideColumn(
                       settings: settings,
+                      showIntegration: !standalone,
                       onOpenGuard: onOpenGuard,
                     );
                     if (!wide) {
@@ -454,9 +459,14 @@ class _HabitDot extends StatelessWidget {
 }
 
 class _SideColumn extends StatelessWidget {
-  const _SideColumn({required this.settings, required this.onOpenGuard});
+  const _SideColumn({
+    required this.settings,
+    required this.showIntegration,
+    required this.onOpenGuard,
+  });
 
   final AppSettings settings;
+  final bool showIntegration;
   final VoidCallback onOpenGuard;
 
   @override
@@ -487,8 +497,54 @@ class _SideColumn extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        _IntegrationCard(onOpenGuard: onOpenGuard),
+        if (showIntegration)
+          _IntegrationCard(onOpenGuard: onOpenGuard)
+        else
+          _StandaloneHint(onOpenGuard: onOpenGuard),
       ],
+    );
+  }
+}
+
+/// 独立模式下的提示卡：说明当前主模式，并提供切回联动守护的入口。
+class _StandaloneHint extends StatelessWidget {
+  const _StandaloneHint({required this.onOpenGuard});
+
+  final VoidCallback onOpenGuard;
+
+  @override
+  Widget build(BuildContext context) {
+    return SoftCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.timer_outlined,
+                size: 18,
+                color: context.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('独立工作台', style: Theme.of(context).textTheme.titleMedium),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '以落·番茄自带计时与待办为主。番茄 ToDo 联动与守护仍可在守护页使用。',
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.5,
+              color: context.surfaces.muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(onPressed: onOpenGuard, child: const Text('守护与联动')),
+        ],
+      ),
     );
   }
 }
