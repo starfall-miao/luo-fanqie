@@ -5,12 +5,15 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/decor/background_pattern.dart';
 import '../../../shared/widgets/decor/decor_hero.dart';
+import '../../../shared/widgets/progress_ring.dart';
 import '../../../shared/widgets/soft_card.dart';
+import '../../focus/views/session_page.dart';
 import '../../growth/providers/growth_controller.dart';
 import '../../integration/services/target_app_service.dart';
 import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_controller.dart';
 import '../../stats/providers/stats_controller.dart';
+import '../../timer/providers/pomodoro_controller.dart';
 
 class TodayPage extends StatelessWidget {
   const TodayPage({
@@ -31,6 +34,7 @@ class TodayPage extends StatelessWidget {
     final settings = context.watch<SettingsController>().settings;
     final growth = context.watch<GrowthController>();
     final stats = context.watch<StatsController>();
+    final timer = context.watch<PomodoroController>();
     final now = DateTime.now();
     return SafeArea(
       bottom: false,
@@ -46,7 +50,7 @@ class TodayPage extends StatelessWidget {
                   eyebrow: '今日 · ${now.month}月${now.day}日',
                   title: '今天，先做最重要的一件事',
                   subtitle:
-                      '番茄 ToDo 增强工作台 · 今日已专注 ${stats.todayMinutes} 分钟',
+                      '番茄 ToDo 增强工作台 · 已连续专注 ${stats.streak} 天',
                   accentIcon: Icons.local_fire_department_rounded,
                   pattern: BackgroundPattern.contours,
                   trailing: InfoPill(
@@ -55,10 +59,12 @@ class TodayPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                _IntegrationCard(
-                  packageName: settings.targetAppPackage,
-                  fallbackLabel: settings.targetAppLabel,
-                  onOpenGuard: onOpenGuard,
+                _FocusCard(
+                  settings: settings,
+                  stats: stats,
+                  timer: timer,
+                  onOpenFocus: onOpenFocus,
+                  onOpenTasks: onOpenTasks,
                 ),
                 const SizedBox(height: 14),
                 LayoutBuilder(
@@ -70,10 +76,7 @@ class TodayPage extends StatelessWidget {
                     );
                     final side = _SideColumn(
                       settings: settings,
-                      stats: stats,
                       onOpenGuard: onOpenGuard,
-                      onOpenFocus: onOpenFocus,
-                      onOpenTasks: onOpenTasks,
                     );
                     if (!wide) {
                       return Column(
@@ -103,76 +106,218 @@ class TodayPage extends StatelessWidget {
   }
 }
 
-class _IntegrationCard extends StatelessWidget {
-  const _IntegrationCard({
-    required this.packageName,
-    required this.fallbackLabel,
-    required this.onOpenGuard,
+/// 首页视觉焦点：空闲时展示今日目标进度环 + 快速开始；
+/// 计时中/暂停时展示实时倒计时环 + 暂停/继续/进入专注。
+class _FocusCard extends StatelessWidget {
+  const _FocusCard({
+    required this.settings,
+    required this.stats,
+    required this.timer,
+    required this.onOpenFocus,
+    required this.onOpenTasks,
   });
 
-  final String packageName;
-  final String fallbackLabel;
-  final VoidCallback onOpenGuard;
+  final AppSettings settings;
+  final StatsController stats;
+  final PomodoroController timer;
+  final VoidCallback onOpenFocus;
+  final VoidCallback onOpenTasks;
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<TargetAppStatus>(
-      future: const TargetAppService().inspect(
-        packageName: packageName,
-        fallbackLabel: fallbackLabel,
-      ),
-      builder: (context, snapshot) {
-        final status = snapshot.data;
-        final installed = status?.installed ?? false;
-        return SoftCard(
-          padding: const EdgeInsets.all(18),
-          child: Row(
+    final active = timer.isRunning || timer.isPaused;
+    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
+
+    final double ringProgress;
+    final String ringCenter;
+    final String ringUnit;
+    final String headline;
+    final String subline;
+    if (active) {
+      ringProgress = timer.progress;
+      ringCenter = timer.remainingLabel;
+      ringUnit = timer.isFocus ? '本次专注' : '休息中';
+      headline = timer.isRunning ? '专注进行中' : '已暂停';
+      subline = timer.selectedTask?.title ?? '自由专注';
+    } else {
+      final goal = settings.dailyGoalMinutes;
+      ringProgress = goal <= 0 ? 0 : stats.todayMinutes / goal;
+      ringCenter = '${stats.todayMinutes}';
+      ringUnit = '/ $goal 分钟';
+      headline = '今日目标';
+      subline =
+          '已完成 ${stats.todaySessions} 颗番茄 · 连续 ${stats.streak} 天';
+    }
+
+    return SoftCard(
+      padding: const EdgeInsets.all(18),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 560;
+          final ring = ProgressRing(
+            progress: ringProgress,
+            size: active ? 158 : 140,
+            strokeWidth: 12,
+            padding: 6,
+            progressColor: active && timer.isPaused
+                ? surfaces.muted
+                : scheme.primary,
+            center: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  ringCenter,
+                  style: TextStyle(
+                    fontSize: active ? 30 : 34,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: context.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  ringUnit,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: surfaces.muted,
+                  ),
+                ),
+              ],
+            ),
+          );
+
+          final controls = Column(
+            crossAxisAlignment: wide
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppPalette.tomato.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.sync_alt_rounded,
-                  color: AppPalette.tomato,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${status?.label ?? fallbackLabel} 联动',
-                      style: Theme.of(context).textTheme.titleMedium,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (active) ...[
+                    _PhaseDots(
+                      completed: timer.completedInCycle,
+                      rounds: timer.roundsPerLongBreak,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      installed
-                          ? '已检测到应用 · $packageName'
-                          : '未检测到应用或未安装 · $packageName',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: context.surfaces.muted,
+                    const SizedBox(width: 10),
+                  ],
+                  Flexible(
+                    child: Text(
+                      headline,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subline,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: surfaces.muted),
+              ),
+              const SizedBox(height: 14),
+              if (active) ...[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: timer.toggle,
+                      icon: Icon(
+                        timer.isRunning
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
                       ),
+                      label: Text(timer.isRunning ? '暂停' : '继续'),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton(
+                      onPressed: onOpenFocus,
+                      child: const Text('进入专注'),
                     ),
                   ],
                 ),
-              ),
-              OutlinedButton(onPressed: onOpenGuard, child: const Text('配置守护')),
+              ] else ...[
+                FilledButton.icon(
+                  onPressed: () => launchFocusSession(context),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('开始专注'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton(
+                      onPressed: onOpenFocus,
+                      child: const Text('计时'),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton(
+                      onPressed: onOpenTasks,
+                      child: const Text('待办'),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ),
-        );
-      },
+          );
+
+          if (wide) {
+            return Row(
+              children: [
+                ring,
+                const SizedBox(width: 22),
+                Expanded(child: controls),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              ring,
+              const SizedBox(height: 18),
+              controls,
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
+/// 当前轮次的番茄进度点（第 N / 共 M 颗）。
+class _PhaseDots extends StatelessWidget {
+  const _PhaseDots({required this.completed, required this.rounds});
+
+  final int completed;
+  final int rounds;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < rounds; i += 1)
+          Container(
+            width: 9,
+            height: 9,
+            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i < completed
+                  ? scheme.primary
+                  : scheme.primary.withValues(alpha: 0.18),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 今日习惯打卡网格：可点按的圆形勾选，替代原先寡淡的 CheckboxListTile。
 class _GrowthCard extends StatelessWidget {
   const _GrowthCard({required this.growth, required this.onOpenGrowth});
 
@@ -181,63 +326,139 @@ class _GrowthCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final habits = growth.habits.take(4).toList();
+    final habits = growth.habits.take(6).toList();
+    final checked = growth.todayChecked;
+    final total = growth.todayHabits;
     return SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionTitle(
             title: '今日成长',
-            subtitle: '${growth.todayChecked}/${growth.todayHabits} 个全天习惯',
+            subtitle: total > 0
+                ? '已打卡 $checked / $total 个全天习惯'
+                : '还没有全天习惯',
             trailing: TextButton(
               onPressed: onOpenGrowth,
               child: const Text('全部'),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           if (habits.isEmpty)
             Text(
               '番茄 ToDo 之外，也给生活留一点长期积累。',
               style: TextStyle(fontSize: 12, color: context.surfaces.muted),
             )
           else
-            for (final habit in habits)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: habit.checkedToday,
-                onChanged: (_) => growth.checkInHabit(habit.id),
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(habit.title),
-                subtitle: Text(
-                  '${habit.area} · 连续 ${habit.streak} 天',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: context.surfaces.faint,
+            Wrap(
+              spacing: 14,
+              runSpacing: 16,
+              children: [
+                for (final habit in habits)
+                  _HabitDot(
+                    title: habit.title,
+                    area: habit.area,
+                    streak: habit.streak,
+                    checked: habit.checkedToday,
+                    onTap: () => growth.checkInHabit(habit.id),
                   ),
-                ),
-              ),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-class _SideColumn extends StatelessWidget {
-  const _SideColumn({
-    required this.settings,
-    required this.stats,
-    required this.onOpenGuard,
-    required this.onOpenFocus,
-    required this.onOpenTasks,
+class _HabitDot extends StatelessWidget {
+  const _HabitDot({
+    required this.title,
+    required this.area,
+    required this.streak,
+    required this.checked,
+    required this.onTap,
   });
 
+  final String title;
+  final String area;
+  final int streak;
+  final bool checked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final surfaces = context.surfaces;
+    final color = AppPalette.tag(area);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        width: 76,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: checked
+                    ? color.withValues(alpha: 0.9)
+                    : color.withValues(alpha: 0.1),
+                border: checked
+                    ? null
+                    : Border.all(
+                        color: color.withValues(alpha: 0.45),
+                        width: 1.5,
+                      ),
+              ),
+              alignment: Alignment.center,
+              child: checked
+                  ? const Icon(Icons.check_rounded,
+                      color: Colors.white, size: 26)
+                  : Text(
+                      title.isEmpty ? '' : title.substring(0, 1),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: context.onSurface,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '连续 $streak 天',
+              style: TextStyle(
+                fontSize: 10,
+                color: checked ? color : surfaces.faint,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SideColumn extends StatelessWidget {
+  const _SideColumn({required this.settings, required this.onOpenGuard});
+
   final AppSettings settings;
-  final StatsController stats;
   final VoidCallback onOpenGuard;
-  final VoidCallback onOpenFocus;
-  final VoidCallback onOpenTasks;
 
   @override
   Widget build(BuildContext context) {
@@ -267,44 +488,74 @@ class _SideColumn extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        SoftCard(
+        _IntegrationCard(onOpenGuard: onOpenGuard),
+      ],
+    );
+  }
+}
+
+class _IntegrationCard extends StatelessWidget {
+  const _IntegrationCard({required this.onOpenGuard});
+
+  final VoidCallback onOpenGuard;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsController>().settings;
+    return FutureBuilder<TargetAppStatus>(
+      future: const TargetAppService().inspect(
+        packageName: settings.targetAppPackage,
+        fallbackLabel: settings.targetAppLabel,
+      ),
+      builder: (context, snapshot) {
+        final status = snapshot.data;
+        final installed = status?.installed ?? false;
+        return SoftCard(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text('计时与待办', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 4),
-              Text(
-                '番茄 ToDo 之外的备用模块',
-                style: TextStyle(fontSize: 11, color: context.surfaces.muted),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppPalette.tomato.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.sync_alt_rounded,
+                  color: AppPalette.tomato,
+                  size: 20,
+                ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onOpenFocus,
-                      child: const Text('计时'),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${status?.label ?? settings.targetAppLabel} 联动',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onOpenTasks,
-                      child: const Text('待办'),
+                    const SizedBox(height: 3),
+                    Text(
+                      installed ? '已检测到应用' : '未检测到应用',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.surfaces.muted,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                '今日 ${stats.todaySessions} 颗 · ${stats.todayMinutes} 分钟',
-                style: TextStyle(fontSize: 10.5, color: context.surfaces.faint),
+              OutlinedButton(
+                onPressed: onOpenGuard,
+                child: const Text('配置守护'),
               ),
             ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
