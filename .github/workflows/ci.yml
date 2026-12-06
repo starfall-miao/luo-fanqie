@@ -90,7 +90,6 @@ jobs:
       - name: Resolve version & changelog
         shell: bash
         env:
-          RUN_NUMBER: ${{ github.run_number }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -116,7 +115,7 @@ jobs:
               echo
               git log --pretty=format:'- %s (%h)' "${PREV_TAG}..HEAD" || echo "- 无"
             else
-              echo "首个 CI 构建，最近提交："
+              echo "首个版本，最近提交："
               echo
               git log --pretty=format:'- %s (%h)' -30
             fi
