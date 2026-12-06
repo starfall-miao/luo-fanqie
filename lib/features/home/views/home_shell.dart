@@ -162,9 +162,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (timer == null || timer.isRunning || timer.isPaused) {
       settingsController.markAutoLockStarted(now);
       _scheduleAutoLock();
+      // 不再静默作废：给出「仍要锁机」的主动入口，用户可立刻补上这次锁机。
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('锁机时间到，但当前已有专注在进行')));
+        ..showSnackBar(SnackBar(
+          content: const Text('锁机时间到，但当前已有专注在进行'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: '仍要锁机',
+            onPressed: () {
+              if (!mounted) return;
+              final end = DateTime.now().add(
+                Duration(minutes: settings.autoLockMinutes),
+              );
+              unawaited(
+                openLockSession(
+                  context,
+                  endAt: end,
+                  minutes: settings.autoLockMinutes,
+                  title: '睡眠 / 时段锁机',
+                ),
+              );
+            },
+          ),
+        ));
       return;
     }
     if (LockSessionPage.active) {

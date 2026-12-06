@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/progress_ring.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../../../shared/widgets/tomato_mark.dart';
 import '../../settings/providers/settings_controller.dart';
@@ -1039,30 +1040,33 @@ class _TodayHero extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: SizedBox(
-                  width: 84,
-                  height: 84,
-                  child: Stack(
-                    alignment: Alignment.center,
+                padding: const EdgeInsets.only(top: 8),
+                child: ProgressRing(
+                  progress: progress.clamp(0.0, 1.0),
+                  size: 96,
+                  strokeWidth: 8,
+                  trackColor: Colors.white.withValues(alpha: 0.18),
+                  progressColor: const Color(0xFFFF8A65),
+                  center: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                          ),
+                      Text(
+                        '${(progress.clamp(0.0, 1.0) * 100).round()}%',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: context.onSurface,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: 0.06),
+                      const SizedBox(height: 1),
+                      Text(
+                        '目标',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: context.surfaces.muted,
                         ),
                       ),
-                      const TomatoMark(size: 52, withGlow: true),
                     ],
                   ),
                 ),

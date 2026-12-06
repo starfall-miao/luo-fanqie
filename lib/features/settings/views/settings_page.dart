@@ -605,6 +605,45 @@ class _SettingsPageState extends State<SettingsPage> {
                       const SizedBox(height: 20),
                     ],
                     const SizedBox(height: 20),
+                    const _SectionLabel(title: '主模式'),
+                    const SizedBox(height: 9),
+                    SoftCard(
+                      padding: const EdgeInsets.all(14),
+                      radius: 16,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SegmentedButton<PrimaryMode>(
+                            segments: [
+                              for (final mode in PrimaryMode.values)
+                                ButtonSegment(
+                                  value: mode,
+                                  label: Text(mode.label),
+                                  icon: Icon(
+                                    mode == PrimaryMode.guard
+                                        ? Icons.shield_outlined
+                                        : Icons.timer_outlined,
+                                  ),
+                                ),
+                            ],
+                            selected: {settings.primaryMode},
+                            onSelectionChanged: (selection) =>
+                                settingsController.setPrimaryMode(
+                                  selection.first,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            settings.primaryMode.hint,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: context.surfaces.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
                     const _SectionLabel(title: '外观'),
                     const SizedBox(height: 9),
                     SoftCard(

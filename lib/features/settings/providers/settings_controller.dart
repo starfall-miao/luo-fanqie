@@ -163,6 +163,9 @@ class SettingsController extends ChangeNotifier {
   void setThemeMode(AppThemeMode value) =>
       _apply(_settings.copyWith(themeMode: value));
 
+  void setPrimaryMode(PrimaryMode value) =>
+      _apply(_settings.copyWith(primaryMode: value));
+
   void setBackgroundPattern(BackgroundPattern value) =>
       _apply(_settings.copyWith(backgroundPattern: value));
 

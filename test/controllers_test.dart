@@ -247,6 +247,7 @@ void main() {
         targetAppPackage: 'com.example.app',
         targetAppLabel: '示例应用',
         backgroundPattern: BackgroundPattern.contours,
+        primaryMode: PrimaryMode.standalone,
       );
       final restored = AppSettings.decode(settings.encode());
       expect(restored.autoLockEnabled, isTrue);
@@ -259,6 +260,7 @@ void main() {
       expect(restored.targetAppPackage, 'com.example.app');
       expect(restored.targetAppLabel, '示例应用');
       expect(restored.backgroundPattern, BackgroundPattern.contours);
+      expect(restored.primaryMode, PrimaryMode.standalone);
     });
 
     test('损坏的设置数据回退默认值', () {
