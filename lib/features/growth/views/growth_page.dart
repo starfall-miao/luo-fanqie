@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/decor/background_pattern.dart';
 import '../../../shared/widgets/decor/decor_hero.dart';
+import '../../../shared/widgets/progress_ring.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../models/growth_item.dart';
 import '../models/life_area.dart';
@@ -317,25 +318,16 @@ class _Overview extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       child: Row(
         children: [
-          SizedBox(
-            width: 58,
-            height: 58,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircularProgressIndicator(
-                  value: ratio,
-                  strokeWidth: 5,
-                  backgroundColor: context.surfaces.track,
-                ),
-                Text(
-                  '$checked/${habits.length}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
+          ProgressRing(
+            progress: ratio,
+            size: 60,
+            strokeWidth: 6,
+            center: Text(
+              '$checked/${habits.length}',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           const SizedBox(width: 14),
