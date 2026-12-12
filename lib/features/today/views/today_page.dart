@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +14,7 @@ import '../../growth/providers/growth_controller.dart';
 import '../../integration/services/target_app_service.dart';
 import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_controller.dart';
+import '../../stats/models/focus_session.dart';
 import '../../stats/providers/stats_controller.dart';
 import '../../timer/providers/pomodoro_controller.dart';
 
@@ -102,6 +105,8 @@ class TodayPage extends StatelessWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 14),
+                _WeekTrendCard(days: stats.lastNDays(7)),
               ],
             ),
           ),
@@ -139,6 +144,7 @@ class _FocusCard extends StatelessWidget {
     final String ringUnit;
     final String headline;
     final String subline;
+    var goalReached = false;
     if (active) {
       ringProgress = timer.progress;
       ringCenter = timer.remainingLabel;
@@ -147,12 +153,14 @@ class _FocusCard extends StatelessWidget {
       subline = timer.selectedTask?.title ?? '自由专注';
     } else {
       final goal = settings.dailyGoalMinutes;
+      goalReached = goal > 0 && stats.todayMinutes >= goal;
       ringProgress = goal <= 0 ? 0 : stats.todayMinutes / goal;
       ringCenter = '${stats.todayMinutes}';
       ringUnit = '/ $goal 分钟';
-      headline = '今日目标';
-      subline =
-          '已完成 ${stats.todaySessions} 颗番茄 · 连续 ${stats.streak} 天';
+      headline = goalReached ? '今日目标达成 🎉' : '今日目标';
+      subline = goalReached
+          ? '已专注 ${stats.todaySessions} 颗番茄，落落替你开心'
+          : '已完成 ${stats.todaySessions} 颗番茄 · 连续 ${stats.streak} 天';
     }
 
     return SoftCard(
@@ -165,6 +173,8 @@ class _FocusCard extends StatelessWidget {
             size: active ? 158 : 140,
             strokeWidth: 12,
             padding: 6,
+            // 目标环平滑动画；倒计时环每秒高频刷新，关闭动画避免拖影。
+            animate: !active,
             progressColor: active && timer.isPaused
                 ? surfaces.muted
                 : scheme.primary,
@@ -288,6 +298,116 @@ class _FocusCard extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// 本周专注迷你趋势：7 根柱子对应近 7 天专注分钟数，今天高亮。
+class _WeekTrendCard extends StatelessWidget {
+  const _WeekTrendCard({required this.days});
+
+  final List<DayStat> days;
+
+  static const _weekdayLabels = <String>['一', '二', '三', '四', '五', '六', '日'];
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    final maxMinutes = days.fold<int>(0, (m, d) => math.max(m, d.minutes));
+    final total = days.fold<int>(0, (sum, d) => sum + d.minutes);
+
+    return SoftCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('本周专注', style: Theme.of(context).textTheme.titleMedium),
+              ),
+              Text(
+                '$total 分钟',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: surfaces.muted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < days.length; i++)
+                Expanded(
+                  child: _DayBar(
+                    day: days[i],
+                    maxMinutes: maxMinutes,
+                    isToday: i == days.length - 1,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayBar extends StatelessWidget {
+  const _DayBar({
+    required this.day,
+    required this.maxMinutes,
+    required this.isToday,
+  });
+
+  final DayStat day;
+  final int maxMinutes;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
+    final ratio = maxMinutes <= 0 ? 0.0 : day.minutes / maxMinutes;
+    const maxHeight = 56.0;
+    final height = math.max(4.0, maxHeight * ratio);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: maxHeight,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 600),
+              curve: Curves.easeOutCubic,
+              width: 16,
+              height: height,
+              decoration: BoxDecoration(
+                color: isToday
+                    ? scheme.primary
+                    : (day.minutes > 0
+                        ? scheme.primary.withValues(alpha: 0.35)
+                        : surfaces.faint),
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _WeekTrendCard._weekdayLabels[(day.date.weekday - 1) % 7],
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+            color: isToday ? context.onSurface : surfaces.muted,
+          ),
+        ),
+      ],
     );
   }
 }

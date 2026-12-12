@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 /// 环形进度仪表。用于今日目标、数据概览等需要"一眼看到比例"的位置。
 ///
 /// 纯 [CustomPainter] 绘制，进度弧带圆角端点，中心可放任意内容（通常是大号数字）。
+/// 默认带平滑过渡动画：进度变化时弧长丝滑增长/收缩，而不是跳变。
 class ProgressRing extends StatelessWidget {
   const ProgressRing({
     super.key,
@@ -17,6 +18,8 @@ class ProgressRing extends StatelessWidget {
     this.trackColor,
     this.progressColor,
     this.padding = 0,
+    this.animate = true,
+    this.duration = const Duration(milliseconds: 850),
   });
 
   /// 进度比例，0~1，超出会自动夹取。
@@ -37,25 +40,39 @@ class ProgressRing extends StatelessWidget {
   /// 中心内容与圆环内缘的额外留白。
   final double padding;
 
+  /// 是否用动画过渡到目标进度。每秒高频刷新的倒计时环可设为 false 避免拖影。
+  final bool animate;
+
+  /// 过渡动画时长。
+  final Duration duration;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final surfaces = context.surfaces;
     final clamped = progress.clamp(0.0, 1.0);
+    final effectiveDuration = animate ? duration : Duration.zero;
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          CustomPaint(
-            size: Size.square(size),
-            painter: _RingPainter(
-              progress: clamped,
-              strokeWidth: strokeWidth,
-              trackColor: trackColor ?? surfaces.track,
-              progressColor: progressColor ?? scheme.primary,
-            ),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: clamped),
+            duration: effectiveDuration,
+            curve: Curves.easeOutCubic,
+            builder: (context, value, _) {
+              return CustomPaint(
+                size: Size.square(size),
+                painter: _RingPainter(
+                  progress: value,
+                  strokeWidth: strokeWidth,
+                  trackColor: trackColor ?? surfaces.track,
+                  progressColor: progressColor ?? scheme.primary,
+                ),
+              );
+            },
           ),
           // 中心可用直径 = 外径 - 两侧线宽 - 额外留白。
           SizedBox(
