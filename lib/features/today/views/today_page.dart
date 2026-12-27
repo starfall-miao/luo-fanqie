@@ -1169,10 +1169,12 @@ class _IntegrationCardState extends State<_IntegrationCard> {
     final packageName = widget.settings.targetAppPackage;
     final label = widget.settings.targetAppLabel;
     try {
-      // 给平台通道一个上限：插件异常或测试环境不返回时，不把界面卡在「检查中」。
-      return await const TargetAppService()
-          .inspect(packageName: packageName, fallbackLabel: label)
-          .timeout(const Duration(seconds: 3));
+      // 不使用 Timer 超时（会在 Widget 测试结束时空挂 pending timer）；
+      // 平台通道未返回期间先按「未检测到应用」展示，返回后自动刷新。
+      return await const TargetAppService().inspect(
+        packageName: packageName,
+        fallbackLabel: label,
+      );
     } catch (_) {
       return TargetAppStatus(
         packageName: packageName,
