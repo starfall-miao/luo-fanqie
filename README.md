@@ -52,6 +52,8 @@
 
 ## 界面与体验（v2.3）
 
+详细的设计语言映射、组件清单与逐页改动见 [docs/ui-redesign.md](docs/ui-redesign.md)。
+
 - **FlClash 风格设计体系**：Material 3 动态色板、分层表面、24px 大圆角无描边卡片、
   胶囊分段控件与按钮；暖色奶油旧主题彻底替换。
 - **八套种子色**：番茄（默认）、落日、森林、海湾、紫藤、樱粉、琥珀、石墨，
@@ -127,7 +129,7 @@ flutter test
 
 要求 Flutter 3.47.9+、Dart 3.13+。
 
-当前验证：**58 项测试通过**（另有 9 项 golden 截图测试默认跳过）、`flutter analyze` 0 issues、Android Kotlin 编译通过、六端 GitHub Actions Beta 构建成功。
+当前验证：**58 项测试通过**（另有 9 项 golden 截图测试默认跳过）、`flutter analyze` 0 issues；Android Release APK 由 GitHub Actions 自动构建并发布 Beta。
 
 ## 下载
 
