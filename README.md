@@ -111,7 +111,7 @@ flutter test
 
 要求 Flutter 3.47.9+、Dart 3.13+。
 
-当前验证：**52 项测试通过**、`dart analyze` 0 issues、Android Kotlin 编译通过、六端 GitHub Actions Beta 构建成功。
+当前验证：**58 项测试通过**（另有 9 项 golden 截图测试默认跳过）、`flutter analyze` 0 issues、Android Kotlin 编译通过、六端 GitHub Actions Beta 构建成功。
 
 ## 下载
 
