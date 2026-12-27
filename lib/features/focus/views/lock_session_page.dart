@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,7 +7,9 @@ import 'package:provider/provider.dart';
 
 import '../../../core/immersive/immersive_mode_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/app_background.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/soft_card.dart';
 import '../../companion/luoluo_mascot.dart';
 import '../../guard/views/app_whitelist_sheet.dart';
 import '../../settings/providers/settings_controller.dart';
@@ -188,107 +191,187 @@ class _LockSessionPageState extends State<LockSessionPage>
     return PopScope(
       canPop: false,
       child: Scaffold(
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [surfaces.canvasTop, surfaces.canvasBottom],
-            ),
-          ),
+        backgroundColor: Colors.transparent,
+        body: AppBackground(
           child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 26),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.lock_rounded,
-                        size: 18,
-                        color: AppPalette.tomato,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        widget.title,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppPalette.tomato,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxHeight < 620;
+                final mascotSize = compact ? 104.0 : 140.0;
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 26),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(0.0, constraints.maxHeight - 44),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: _LockTitlePill(title: widget.title),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '剩余 $_remainingExits 次出口',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: surfaces.faint,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        '剩余 $_remainingExits 次出口',
-                        style: TextStyle(fontSize: 10.5, color: surfaces.faint),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  Center(child: LuoLuoMascot(size: 150, studying: true)),
-                  const SizedBox(height: 12),
-                  Text(
-                    '落落把手机收进小盒子啦',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.displaySmall,
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    '现在不是看手机的时候。闭上眼睛，或者把注意力交给呼吸。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.6,
-                      color: surfaces.muted,
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(
+                              child: LuoLuoMascot(
+                                size: mascotSize,
+                                studying: true,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              '落落把手机收进小盒子啦',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.displaySmall,
+                            ),
+                            const SizedBox(height: 7),
+                            Text(
+                              '现在不是看手机的时候。闭上眼睛，或者把注意力交给呼吸。',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.6,
+                                color: surfaces.muted,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            SoftCard(
+                              radius: AppRadii.group,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 20,
+                              ),
+                              color: scheme.primaryContainer,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      _countdown,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: compact ? 40 : 46,
+                                        height: 1,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 2,
+                                        color: scheme.onPrimaryContainer,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    '计划锁机 ${widget.minutes} 分钟',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: scheme.onPrimaryContainer
+                                          .withValues(alpha: 0.72),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: _openWhitelistedApps,
+                                icon: const Icon(Icons.apps_rounded, size: 17),
+                                label: const Text('白名单应用'),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.tonalIcon(
+                                onPressed: _exitEarly,
+                                icon: const Icon(
+                                  Icons.lock_open_rounded,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  _remainingExits > 0
+                                      ? '提前打开手机（剩余 $_remainingExits 次）'
+                                      : '本月出口已用完',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    _countdown,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 44,
-                      height: 1,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 2,
-                      color: scheme.primary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '计划锁机 ${widget.minutes} 分钟',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, color: surfaces.faint),
-                  ),
-                  const Spacer(),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _openWhitelistedApps,
-                      icon: const Icon(Icons.apps_rounded, size: 17),
-                      label: const Text('白名单应用'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      onPressed: _exitEarly,
-                      icon: const Icon(Icons.lock_open_rounded, size: 17),
-                      label: Text(
-                        _remainingExits > 0
-                            ? '提前打开手机（剩余 $_remainingExits 次）'
-                            : '本月出口已用完',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 锁机页左上角的标题胶囊。长任务名会自动省略，不会把右侧次数挤出去。
+class _LockTitlePill extends StatelessWidget {
+  const _LockTitlePill({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+      decoration: BoxDecoration(
+        color: surfaces.cardMuted.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.lock_rounded, size: 14, color: scheme.primary),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.2,
+                fontWeight: FontWeight.w600,
+                color: scheme.primary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
