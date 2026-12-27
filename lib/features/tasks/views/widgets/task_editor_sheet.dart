@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_utils.dart';
 import '../../../../core/utils/id_utils.dart';
+import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/common.dart';
 import '../../../settings/providers/settings_controller.dart';
 import '../../models/task.dart';
@@ -30,6 +31,15 @@ class _TaskEditorSheet extends StatefulWidget {
 }
 
 class _TaskEditorSheetState extends State<_TaskEditorSheet> {
+  static const List<String> _tagSuggestions = <String>[
+    '工作',
+    '学习',
+    '生活',
+    '阅读',
+    '运动',
+    '创作',
+  ];
+
   late final TextEditingController _titleController;
   late final TextEditingController _notesController;
   late final TextEditingController _tagController;
@@ -66,10 +76,7 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
           : _formatAmount(task!.targetAmount!),
     );
     _habitSchedule = task?.habitSchedule ?? HabitSchedule.daily;
-    _weekdays.addAll(
-      task?.weekdays ??
-          (task?.habitSchedule == HabitSchedule.weekdays ? <int>[] : <int>[]),
-    );
+    _weekdays.addAll(task?.weekdays ?? const <int>[]);
     _dueDate = task?.dueDate;
     _monthDaysController = TextEditingController(
       text: (task?.monthDays ?? const <int>[]).join(', '),
@@ -136,6 +143,14 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
         _targetController.text = '30';
       }
     });
+  }
+
+  void _applyTag(String tag) {
+    _tagController.value = TextEditingValue(
+      text: tag,
+      selection: TextSelection.collapsed(offset: tag.length),
+    );
+    setState(() {});
   }
 
   double? _targetValue() {
@@ -261,6 +276,7 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return AnimatedPadding(
       duration: const Duration(milliseconds: 180),
@@ -282,12 +298,14 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
                   child: Text(
                     _isEditing ? '编辑待办' : '种下一颗新待办',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
@@ -297,18 +315,17 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
                     onPressed: _delete,
                     icon: Icon(
                       Icons.delete_outline_rounded,
-                      color: Theme.of(context).colorScheme.error,
+                      color: scheme.error,
                     ),
-                  )
-                else
-                  IconButton(
-                    tooltip: '关闭',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
                   ),
+                IconButton(
+                  tooltip: '关闭',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             const _FieldLabel(title: '要做什么', hint: '先定待办，再定时间'),
             const SizedBox(height: 8),
             TextField(
@@ -325,9 +342,31 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
                 if (_error != null) setState(() => _error = null);
               },
             ),
-            const SizedBox(height: 16),
-            _TypeSelector(value: _kind, onChanged: _changeKind),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
+            const _FieldLabel(title: '类型'),
+            const SizedBox(height: 8),
+            AppSegmented<TaskKind>(
+              segments: const [
+                AppSegment(
+                  value: TaskKind.pomodoro,
+                  label: '普通',
+                  icon: Icons.timer_outlined,
+                ),
+                AppSegment(
+                  value: TaskKind.goal,
+                  label: '目标',
+                  icon: Icons.flag_outlined,
+                ),
+                AppSegment(
+                  value: TaskKind.habit,
+                  label: '习惯',
+                  icon: Icons.eco_outlined,
+                ),
+              ],
+              selected: _kind,
+              onChanged: _changeKind,
+            ),
+            const SizedBox(height: 18),
             Row(
               children: [
                 const Expanded(child: _FieldLabel(title: '单次专注时长')),
@@ -337,7 +376,7 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             if (_kind != TaskKind.pomodoro) ...[
               _FieldLabel(
                 title: _kind == TaskKind.goal ? '目标总量' : '习惯每个周期的目标',
@@ -379,7 +418,7 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
             ],
             if (_kind == TaskKind.habit) ...[
               const _FieldLabel(title: '习惯节奏'),
@@ -407,7 +446,7 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
             ],
             if (_kind != TaskKind.habit) ...[
               const _FieldLabel(title: '日期'),
@@ -423,26 +462,48 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
                       : addDays(DateTime.now(), days),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
             ],
             const _FieldLabel(title: '优先级'),
             const SizedBox(height: 8),
-            _PriorityPicker(
-              value: _priority,
+            AppSegmented<TaskPriority>(
+              segments: const [
+                AppSegment(value: TaskPriority.low, label: '低优先'),
+                AppSegment(value: TaskPriority.medium, label: '中优先'),
+                AppSegment(value: TaskPriority.high, label: '高优先'),
+              ],
+              selected: _priority,
               onChanged: (value) => setState(() => _priority = value),
             ),
-            const SizedBox(height: 20),
-            const _FieldLabel(title: '标签', hint: '自己写，不需要选'),
+            const SizedBox(height: 18),
+            const _FieldLabel(title: '标签', hint: '自己写，也可以点选'),
             const SizedBox(height: 8),
             TextField(
               controller: _tagController,
               maxLength: 12,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 hintText: '比如：备考、论文、晨间',
                 counterText: '',
               ),
+              onChanged: (_) => setState(() => _error = null),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: [
+                for (final tag in _tagSuggestions)
+                  _PillChoice(
+                    label: tag,
+                    selected: _tagController.text.trim() == tag,
+                    onTap: () => _applyTag(tag),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            const _FieldLabel(title: '备注', hint: '可选'),
+            const SizedBox(height: 8),
             TextField(
               controller: _notesController,
               minLines: 2,
@@ -458,10 +519,7 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
               const SizedBox(height: 10),
               Text(
                 _error!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: scheme.error, fontSize: 12),
               ),
             ],
             const SizedBox(height: 22),
@@ -479,78 +537,6 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
   }
 }
 
-class _TypeSelector extends StatelessWidget {
-  const _TypeSelector({required this.value, required this.onChanged});
-
-  final TaskKind value;
-  final ValueChanged<TaskKind> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        for (final kind in TaskKind.values)
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(right: kind == TaskKind.habit ? 0 : 8),
-              child: GestureDetector(
-                onTap: () => onChanged(kind),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 11,
-                  ),
-                  decoration: BoxDecoration(
-                    color: value == kind
-                        ? scheme.primary.withValues(
-                            alpha: context.isDark ? 0.2 : 0.1,
-                          )
-                        : surfaces.cardMuted.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: value == kind
-                          ? scheme.primary.withValues(alpha: 0.4)
-                          : Colors.transparent,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        switch (kind) {
-                          TaskKind.pomodoro => Icons.timer_outlined,
-                          TaskKind.goal => Icons.flag_outlined,
-                          TaskKind.habit => Icons.eco_outlined,
-                        },
-                        size: 18,
-                        color: value == kind ? scheme.primary : surfaces.muted,
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        kind.shortLabel,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: value == kind
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: value == kind
-                              ? scheme.primary
-                              : surfaces.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 class _FocusMinutesPicker extends StatelessWidget {
   const _FocusMinutesPicker({required this.value, required this.onChanged});
 
@@ -559,26 +545,28 @@ class _FocusMinutesPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
     final scheme = Theme.of(context).colorScheme;
+    final surfaces = context.surfaces;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
       decoration: BoxDecoration(
-        color: surfaces.cardMuted.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
+        color: surfaces.cardMuted,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            visualDensity: VisualDensity.compact,
+          _StepperButton(
+            icon: Icons.remove_rounded,
+            tooltip: '减少 5 分钟',
             onPressed: value > 5 ? () => onChanged(value - 5) : null,
-            icon: const Icon(Icons.remove_rounded, size: 16),
           ),
           SizedBox(
-            width: 54,
+            width: 48,
             child: Text(
               '$value 分',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12.5,
@@ -587,13 +575,40 @@ class _FocusMinutesPicker extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
+          _StepperButton(
+            icon: Icons.add_rounded,
+            tooltip: '增加 5 分钟',
             onPressed: value < 180 ? () => onChanged(value + 5) : null,
-            icon: const Icon(Icons.add_rounded, size: 16),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _StepperButton extends StatelessWidget {
+  const _StepperButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(
+        icon,
+        size: 17,
+        color: onPressed == null ? surfaces.faint : context.onSurface,
+      ),
+      visualDensity: VisualDensity.compact,
     );
   }
 }
@@ -614,17 +629,19 @@ class _UnitPicker extends StatelessWidget {
           PopupMenuItem(value: unit, child: Text(unit.label)),
       ],
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         decoration: BoxDecoration(
-          color: surfaces.cardMuted.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(16),
+          color: surfaces.cardMuted,
+          borderRadius: BorderRadius.circular(AppRadii.md),
         ),
         child: Row(
           children: [
             Expanded(
               child: Text(
                 value.label,
-                style: TextStyle(fontSize: 13, color: context.onSurface),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13.5, color: context.onSurface),
               ),
             ),
             Icon(Icons.expand_more_rounded, size: 18, color: surfaces.faint),
@@ -643,40 +660,15 @@ class _HabitSchedulePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    final scheme = Theme.of(context).colorScheme;
     return Wrap(
       spacing: 7,
       runSpacing: 7,
       children: [
         for (final schedule in HabitSchedule.values)
-          GestureDetector(
+          _PillChoice(
+            label: schedule.label,
+            selected: value == schedule,
             onTap: () => onChanged(schedule),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              decoration: BoxDecoration(
-                color: value == schedule
-                    ? scheme.primary.withValues(alpha: 0.12)
-                    : surfaces.cardMuted.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: value == schedule
-                      ? scheme.primary.withValues(alpha: 0.4)
-                      : Colors.transparent,
-                ),
-              ),
-              child: Text(
-                schedule.label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: value == schedule
-                      ? FontWeight.w600
-                      : FontWeight.w500,
-                  color: value == schedule ? scheme.primary : surfaces.muted,
-                ),
-              ),
-            ),
           ),
       ],
     );
@@ -691,8 +683,6 @@ class _WeekdayPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final surfaces = context.surfaces;
     const labels = ['一', '二', '三', '四', '五', '六', '日'];
     return Row(
       children: [
@@ -700,34 +690,56 @@ class _WeekdayPicker extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(right: day == 7 ? 0 : 5),
-              child: GestureDetector(
+              child: _WeekdayButton(
+                label: labels[day - 1],
+                selected: selected.contains(day),
                 onTap: () => onToggle(day),
-                child: Container(
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: selected.contains(day)
-                        ? scheme.primary.withValues(alpha: 0.12)
-                        : surfaces.cardMuted.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    labels[day - 1],
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: selected.contains(day)
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      color: selected.contains(day)
-                          ? scheme.primary
-                          : surfaces.muted,
-                    ),
-                  ),
-                ),
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+class _WeekdayButton extends StatelessWidget {
+  const _WeekdayButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final surfaces = context.surfaces;
+    return Material(
+      color: selected ? scheme.primary : surfaces.cardMuted,
+      borderRadius: BorderRadius.circular(AppRadii.sm),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: SizedBox(
+          height: 36,
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: selected ? scheme.onPrimary : surfaces.muted,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -749,38 +761,37 @@ class _DateChoiceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
     final options = <(String, int?, bool)>[
-      ('今天', 0, dueDate != null && isToday(dueDate!)),
-      (
-        '明天',
-        1,
-        dueDate != null && isSameDay(dueDate!, addDays(DateTime.now(), 1)),
-      ),
-      (
-        '一周后',
-        7,
-        dueDate != null && isSameDay(dueDate!, addDays(DateTime.now(), 7)),
-      ),
+      ('今天', 0, dueDate != null && isToday(dueDate!, now: now)),
+      ('明天', 1, dueDate != null && isSameDay(dueDate!, addDays(now, 1))),
+      ('一周后', 7, dueDate != null && isSameDay(dueDate!, addDays(now, 7))),
     ];
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
         if (!required)
-          _DatePill(label: '不设置', selected: dueDate == null, onTap: onClear),
+          _PillChoice(
+            label: '不设置',
+            selected: dueDate == null,
+            onTap: onClear,
+          ),
         for (final option in options)
-          _DatePill(
+          _PillChoice(
             label: option.$1,
             selected: option.$3,
             onTap: () => onQuick(option.$2),
           ),
-        _DatePill(
-          label: dueDate == null ? '选日期' : '${dueDate!.month}月${dueDate!.day}日',
+        _PillChoice(
+          label: dueDate == null
+              ? '选日期'
+              : '${dueDate!.month}月${dueDate!.day}日',
           selected:
               dueDate != null &&
-              !isToday(dueDate!) &&
-              !isSameDay(dueDate!, addDays(DateTime.now(), 1)) &&
-              !isSameDay(dueDate!, addDays(DateTime.now(), 7)),
+              !isToday(dueDate!, now: now) &&
+              !isSameDay(dueDate!, addDays(now, 1)) &&
+              !isSameDay(dueDate!, addDays(now, 7)),
           icon: Icons.calendar_today_rounded,
           onTap: onPick,
         ),
@@ -789,8 +800,8 @@ class _DateChoiceRow extends StatelessWidget {
   }
 }
 
-class _DatePill extends StatelessWidget {
-  const _DatePill({
+class _PillChoice extends StatelessWidget {
+  const _PillChoice({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -806,122 +817,38 @@ class _DatePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final surfaces = context.surfaces;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: context.isDark ? 0.22 : 0.1)
-              : surfaces.cardMuted.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: selected
-                ? scheme.primary.withValues(alpha: 0.35)
-                : Colors.transparent,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 13,
-                color: selected ? scheme.primary : surfaces.muted,
-              ),
-              const SizedBox(width: 5),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? scheme.primary : surfaces.muted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PriorityPicker extends StatelessWidget {
-  const _PriorityPicker({required this.value, required this.onChanged});
-
-  final TaskPriority value;
-  final ValueChanged<TaskPriority> onChanged;
-
-  Color _color(TaskPriority priority) => switch (priority) {
-    TaskPriority.low => AppPalette.sage,
-    TaskPriority.medium => AppPalette.apricot,
-    TaskPriority.high => AppPalette.tomato,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    return Row(
-      children: [
-        for (final priority in [
-          TaskPriority.low,
-          TaskPriority.medium,
-          TaskPriority.high,
-        ])
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                right: priority == TaskPriority.high ? 0 : 8,
-              ),
-              child: GestureDetector(
-                onTap: () => onChanged(priority),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                  decoration: BoxDecoration(
-                    color: value == priority
-                        ? _color(priority).withValues(alpha: 0.12)
-                        : surfaces.cardMuted.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(
-                      color: value == priority
-                          ? _color(priority).withValues(alpha: 0.55)
-                          : Colors.transparent,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _color(priority),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${priority.label}优先',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: value == priority
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: value == priority
-                              ? _color(priority)
-                              : surfaces.muted,
-                        ),
-                      ),
-                    ],
-                  ),
+    final foreground = selected ? scheme.onPrimary : surfaces.muted;
+    return Material(
+      color: selected ? scheme.primary : surfaces.cardMuted,
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 14, color: foreground),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color: foreground,
                 ),
               ),
-            ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -937,18 +864,29 @@ class _FieldLabel extends StatelessWidget {
     final surfaces = context.surfaces;
     return Row(
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
-            color: surfaces.muted,
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.3,
+              color: surfaces.muted,
+            ),
           ),
         ),
         if (hint != null) ...[
           const SizedBox(width: 8),
-          Text(hint!, style: TextStyle(fontSize: 10.5, color: surfaces.faint)),
+          Flexible(
+            child: Text(
+              hint!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: surfaces.faint),
+            ),
+          ),
         ],
       ],
     );

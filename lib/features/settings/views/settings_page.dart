@@ -3,24 +3,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/immersive/immersive_mode_service.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_utils.dart';
+import '../../../shared/widgets/app_ui.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/decor/background_pattern.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../../../shared/widgets/tomato_mark.dart';
+import '../../guard/services/auto_lock_service.dart';
+import '../../guard/views/app_whitelist_sheet.dart';
 import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_controller.dart';
 import '../../stats/providers/stats_controller.dart';
 import '../../stats/services/app_usage_service.dart';
 import '../../sync/providers/sync_controller.dart';
-import '../../guard/services/auto_lock_service.dart';
-import '../../weather/models/weather_snapshot.dart';
-import '../../guard/views/app_whitelist_sheet.dart';
 import '../../sync/views/sync_settings_sheet.dart';
-import 'security_page.dart';
 import '../../tasks/providers/task_controller.dart';
+import '../../weather/models/weather_snapshot.dart';
+import 'security_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -261,6 +262,662 @@ class _SettingsPageState extends State<SettingsPage> {
     final stats = context.watch<StatsController>();
     final tasks = context.watch<TaskController>();
     final sync = context.watch<SyncController>();
+    final surfaces = context.surfaces;
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeader(
+          eyebrow: '我的',
+          title: '偏好设置',
+          subtitle: '调整专注、锁机、白名单与同步方式。',
+        ),
+        const SizedBox(height: 18),
+        _ProfileCard(
+          streak: stats.streak,
+          totalSessions: stats.totalSessions,
+          todayMinutes: stats.todayMinutes,
+        ),
+        const SizedBox(height: 8),
+        const AppSectionHeader(
+          title: '主模式',
+          subtitle: '决定首页更强调联动守护，还是独立工作台',
+          icon: Icons.explore_outlined,
+        ),
+        SoftCard(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppSegmented<PrimaryMode>(
+                segments: [
+                  for (final mode in PrimaryMode.values)
+                    AppSegment<PrimaryMode>(
+                      value: mode,
+                      label: mode.label,
+                      icon: mode == PrimaryMode.guard
+                          ? Icons.shield_outlined
+                          : Icons.timer_outlined,
+                    ),
+                ],
+                selected: settings.primaryMode,
+                onChanged: settingsController.setPrimaryMode,
+              ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  settings.primaryMode.hint,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.45,
+                    color: surfaces.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        AppGroup(
+          children: [
+            AppSettingRow(
+              icon: Icons.tune_rounded,
+              title: '专注增强',
+              subtitle: '专注节奏、学霸模式、锁机、白名单与通知',
+              value: _focusExpanded ? '收起' : '展开',
+              onTap: () => setState(() => _focusExpanded = !_focusExpanded),
+            ),
+          ],
+        ),
+        if (_focusExpanded) ...[
+          const AppSectionHeader(
+            title: '专注节奏',
+            subtitle: '番茄、休息与每日目标',
+            icon: Icons.timer_rounded,
+          ),
+          AppGroup(
+            children: [
+              AppSettingRow(
+                icon: Icons.timer_rounded,
+                title: '专注时长',
+                subtitle: '一颗番茄有多久',
+                value: '${settings.focusMinutes} 分钟',
+                onTap: () async {
+                  final result = await _showNumberSheet(
+                    context,
+                    title: '专注时长',
+                    description: '让一颗番茄刚好装下一段注意力。',
+                    value: settings.focusMinutes,
+                    min: 5,
+                    max: 90,
+                    step: 5,
+                    unit: '分钟',
+                    presets: const [15, 25, 45, 60],
+                  );
+                  if (result != null) {
+                    settingsController.setFocusMinutes(result);
+                  }
+                },
+              ),
+              AppSettingRow(
+                icon: Icons.coffee_rounded,
+                title: '短休息',
+                subtitle: '每颗番茄之间的小憩',
+                value: '${settings.shortBreakMinutes} 分钟',
+                onTap: () async {
+                  final result = await _showNumberSheet(
+                    context,
+                    title: '短休息',
+                    description: '起身伸个懒腰，让眼睛看看远处。',
+                    value: settings.shortBreakMinutes,
+                    min: 1,
+                    max: 30,
+                    step: 1,
+                    unit: '分钟',
+                    presets: const [3, 5, 10],
+                  );
+                  if (result != null) {
+                    settingsController.setShortBreakMinutes(result);
+                  }
+                },
+              ),
+              AppSettingRow(
+                icon: Icons.nights_stay_rounded,
+                title: '长休息',
+                subtitle: '完成一组番茄后的奖励',
+                value: '${settings.longBreakMinutes} 分钟',
+                onTap: () async {
+                  final result = await _showNumberSheet(
+                    context,
+                    title: '长休息',
+                    description: '一组结束后，值得更从容的休息。',
+                    value: settings.longBreakMinutes,
+                    min: 5,
+                    max: 60,
+                    step: 5,
+                    unit: '分钟',
+                    presets: const [10, 15, 20, 30],
+                  );
+                  if (result != null) {
+                    settingsController.setLongBreakMinutes(result);
+                  }
+                },
+              ),
+              AppSettingRow(
+                icon: Icons.all_inclusive_rounded,
+                title: '长休息间隔',
+                subtitle: '每完成几颗番茄进入长休息',
+                value: '每 ${settings.roundsPerLongBreak} 颗',
+                onTap: () async {
+                  final result = await _showNumberSheet(
+                    context,
+                    title: '长休息间隔',
+                    description: '一组番茄的数量，建议 3 到 5 颗。',
+                    value: settings.roundsPerLongBreak,
+                    min: 2,
+                    max: 8,
+                    step: 1,
+                    unit: '颗',
+                    presets: const [2, 3, 4, 5, 6],
+                  );
+                  if (result != null) {
+                    settingsController.setRoundsPerLongBreak(result);
+                  }
+                },
+              ),
+              AppSettingRow(
+                icon: Icons.flag_rounded,
+                title: '每日目标',
+                subtitle: '今天想专注多久',
+                value: '${settings.dailyGoalMinutes} 分钟',
+                onTap: () async {
+                  final result = await _showNumberSheet(
+                    context,
+                    title: '每日目标',
+                    description: '一个够得着的目标，更容易被完成。',
+                    value: settings.dailyGoalMinutes,
+                    min: 30,
+                    max: 480,
+                    step: 30,
+                    unit: '分钟',
+                    presets: const [60, 90, 120, 180, 240],
+                  );
+                  if (result != null) {
+                    settingsController.setDailyGoalMinutes(result);
+                  }
+                },
+              ),
+            ],
+          ),
+          const AppSectionHeader(
+            title: '自动化与提醒',
+            subtitle: '开始时机、守护与通知',
+            icon: Icons.notifications_active_outlined,
+          ),
+          AppGroup(
+            children: [
+              AppSwitchRow(
+                icon: Icons.play_circle_outline_rounded,
+                title: '自动开始休息',
+                subtitle: '专注结束后，小憩自动开始',
+                value: settings.autoStartBreak,
+                onChanged: settingsController.setAutoStartBreak,
+              ),
+              AppSwitchRow(
+                icon: Icons.autorenew_rounded,
+                title: '自动开始下一颗',
+                subtitle: '休息结束后，继续下一轮专注',
+                value: settings.autoStartFocus,
+                onChanged: settingsController.setAutoStartFocus,
+              ),
+              AppSwitchRow(
+                icon: Icons.notifications_active_outlined,
+                title: '系统通知',
+                subtitle: '结束计时后在通知栏提醒（Android）',
+                value: settings.notificationsEnabled,
+                onChanged: settingsController.setNotificationsEnabled,
+              ),
+              AppSwitchRow(
+                icon: Icons.shield_moon_outlined,
+                title: '学霸模式',
+                subtitle: '切换 App 时全屏提醒，计时结束自动回来（Android 无障碍守护）',
+                value: settings.strictMode,
+                onChanged: (value) async {
+                  settingsController.setStrictMode(value);
+                  if (value) await _ensureStrictGuard(context);
+                },
+              ),
+              if (!kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android) ...[
+                AppSwitchRow(
+                  icon: Icons.fullscreen_rounded,
+                  title: '置顶全屏提醒',
+                  subtitle: '离开应用时全屏提醒；需要无障碍守护',
+                  value: settings.strictOverlay,
+                  onChanged: (value) async {
+                    settingsController.setStrictOverlay(value);
+                    if (value) await _ensureStrictGuard(context);
+                  },
+                ),
+                AppSwitchRow(
+                  icon: Icons.lock_outline_rounded,
+                  title: '锁定任务',
+                  subtitle: '禁止桌面与多任务，开始时会由系统确认',
+                  value: settings.strictLockTask,
+                  onChanged: settingsController.setStrictLockTask,
+                ),
+                AppSwitchRow(
+                  icon: Icons.notifications_off_outlined,
+                  title: '专注时静音通知',
+                  subtitle: '开启系统勿扰，结束后恢复；不读取通知内容',
+                  value: settings.strictDnd,
+                  onChanged: (value) async {
+                    settingsController.setStrictDnd(value);
+                    if (value) await _ensureDnd(context);
+                  },
+                ),
+                AppSwitchRow(
+                  icon: Icons.visibility_off_outlined,
+                  title: '免打扰兜底',
+                  subtitle: '系统勿扰不可用时，用通知 snooze 拦截并放回',
+                  value: settings.strictSnoozeNotifications,
+                  onChanged: (value) async {
+                    settingsController.setStrictSnoozeNotifications(value);
+                    if (value) {
+                      await _ensureNotificationListener(context);
+                    }
+                  },
+                ),
+                AppSettingRow(
+                  icon: Icons.event_available_rounded,
+                  title: '本月退出机会',
+                  subtitle: '提前结束严格专注会消耗一次，每月自动恢复三次',
+                  value: '剩余 ${settingsController.strictExitsRemaining}/3',
+                ),
+                AppSwitchRow(
+                  icon: Icons.schedule_rounded,
+                  title: '睡眠 / 重要时段锁机',
+                  subtitle: '到点进入锁机，直到设定时长结束；尽量用后台闹钟拉起',
+                  value: settings.autoLockEnabled,
+                  onChanged: settingsController.setAutoLockEnabled,
+                ),
+                if (settings.autoLockEnabled) ...[
+                  AppSettingRow(
+                    icon: Icons.alarm_rounded,
+                    title: '每天开始时间',
+                    subtitle: '每天这个时间自动开始严格专注',
+                    value:
+                        '${settings.autoLockHour.toString().padLeft(2, '0')}:${settings.autoLockMinute.toString().padLeft(2, '0')}',
+                    onTap: () => _pickAutoLockTime(context),
+                  ),
+                  AppSettingRow(
+                    icon: Icons.timelapse_rounded,
+                    title: '锁机时长（可跨夜）',
+                    subtitle: '自动锁机开始后持续的时间',
+                    value: '${settings.autoLockMinutes} 分钟',
+                    onTap: () => _pickAutoLockDuration(context),
+                  ),
+                  AppSettingRow(
+                    icon: Icons.battery_saver_outlined,
+                    title: '后台准时准备',
+                    subtitle: '忽略电池优化并允许自启动，减少被系统限制',
+                    onTap: () => _showAutoLockSetup(context),
+                  ),
+                ],
+                AppSettingRow(
+                  icon: Icons.apps_rounded,
+                  title: '应用白名单',
+                  subtitle: '严格专注时允许打开的应用；为空则不允许其他 App',
+                  value: settings.whitelistPackages.isEmpty
+                      ? '未设置'
+                      : '${settings.whitelistPackages.length} 个',
+                  onTap: () => showAppWhitelistPicker(context),
+                ),
+                AppSettingRow(
+                  icon: Icons.accessibility_new_rounded,
+                  title: '学霸守护设置',
+                  subtitle: '打开系统无障碍设置，开启或关闭置顶守护',
+                  onTap: () =>
+                      const ImmersiveModeService().openAccessibilitySettings(),
+                ),
+              ],
+              AppSwitchRow(
+                icon: Icons.volume_up_outlined,
+                title: '声音提醒',
+                subtitle: '番茄完成时播放提示音',
+                value: settings.soundEnabled,
+                onChanged: settingsController.setSoundEnabled,
+              ),
+              AppSwitchRow(
+                icon: Icons.vibration_rounded,
+                title: '震动反馈',
+                subtitle: '完成番茄时轻轻震动一下',
+                value: settings.hapticsEnabled,
+                onChanged: settingsController.setHapticsEnabled,
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        const AppSectionHeader(
+          title: '外观',
+          subtitle: '主题配色、纹理与组件效果',
+          icon: Icons.palette_outlined,
+        ),
+        SoftCard(
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: SectionTitle(
+                  title: '主题模式',
+                  subtitle: '跟随系统，或固定为浅色 / 深色',
+                ),
+              ),
+              const SizedBox(height: 12),
+              AppSegmented<AppThemeMode>(
+                segments: [
+                  for (final mode in AppThemeMode.values)
+                    AppSegment<AppThemeMode>(
+                      value: mode,
+                      label: _themeModeLabel(mode),
+                      icon: _themeModeIcon(mode),
+                    ),
+                ],
+                selected: settings.themeMode,
+                onChanged: settingsController.setThemeMode,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SoftCard(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionTitle(
+                title: '种子色',
+                subtitle: '一套颜色，决定整个界面的气质',
+                trailing: Text(
+                  settings.colorSeed.label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              _SeedPicker(
+                selected: settings.colorSeed,
+                onSelected: settingsController.setColorSeed,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SoftCard(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionTitle(
+                title: '背景纹理',
+                subtitle: '纯矢量绘制，不增加安装包体积',
+                trailing: Text(
+                  settings.backgroundPattern.label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final pattern in BackgroundPattern.values)
+                    _PatternChip(
+                      pattern: pattern,
+                      selected: settings.backgroundPattern == pattern,
+                      onTap: () =>
+                          settingsController.setBackgroundPattern(pattern),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        AppGroup(
+          children: [
+            AppSwitchRow(
+              icon: Icons.contrast_rounded,
+              title: '纯黑模式',
+              subtitle: '仅在深色主题下生效；OLED 屏幕更省电',
+              value: settings.pureBlack,
+              onChanged: settingsController.setPureBlack,
+            ),
+            AppSwitchRow(
+              icon: Icons.phone_android_rounded,
+              title: '悬浮导航',
+              subtitle: '移动端使用悬浮胶囊导航；关闭后回退为停靠底栏',
+              value: settings.floatingNav,
+              onChanged: settingsController.setFloatingNav,
+            ),
+            AppSwitchRow(
+              icon: Icons.blur_on_rounded,
+              title: '毛玻璃效果',
+              subtitle: '更通透，但低端设备可能掉帧；关闭更流畅',
+              value: settings.glassEffects,
+              onChanged: settingsController.setGlassEffects,
+            ),
+            AppSwitchRow(
+              icon: Icons.pets_rounded,
+              title: '落落看板娘',
+              subtitle: '让猫娘落落陪你一起专注',
+              value: settings.companionEnabled,
+              onChanged: settingsController.setCompanionEnabled,
+            ),
+            AppSwitchRow(
+              icon: Icons.cloud_outlined,
+              title: '天气背景',
+              subtitle: '根据所选城市天气改变专注背景；缓存可离线',
+              value: settings.weatherBackgroundEnabled,
+              onChanged: settingsController.setWeatherBackgroundEnabled,
+            ),
+            if (settings.weatherBackgroundEnabled)
+              AppSettingRow(
+                icon: Icons.location_city_rounded,
+                title: '天气城市',
+                subtitle: '不申请定位；只请求所选城市的天气',
+                value: settings.weatherCity,
+                onTap: () => _pickWeatherCity(context),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const AppSectionHeader(
+          title: '数据',
+          subtitle: '清理记录与系统使用情况',
+          icon: Icons.insights_outlined,
+        ),
+        AppGroup(
+          children: [
+            AppSettingRow(
+              icon: Icons.cleaning_services_outlined,
+              title: '清除已完成任务',
+              subtitle: tasks.completed.isEmpty
+                  ? '暂时没有已完成任务'
+                  : '共 ${tasks.completed.length} 个，专注记录会保留',
+              onTap: () async {
+                if (tasks.completed.isEmpty) return;
+                final confirmed = await showConfirmDialog(
+                  context,
+                  title: '清除已完成任务？',
+                  message:
+                      '将移除 ${tasks.completed.length} 个已完成任务，专注记录和统计数据不会受到影响。',
+                  confirmText: '清除',
+                  destructive: true,
+                );
+                if (!confirmed || !context.mounted) return;
+                final count = tasks.clearCompleted();
+                HapticFeedback.mediumImpact();
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(content: Text('已清理 $count 个任务')),
+                  );
+              },
+            ),
+            AppSettingRow(
+              icon: Icons.delete_sweep_outlined,
+              title: '清空专注记录',
+              subtitle: stats.totalSessions == 0
+                  ? '还没有专注记录'
+                  : '共 $stats.totalSessions 条，无法恢复',
+              onTap: () async {
+                if (stats.totalSessions == 0) return;
+                final confirmed = await showConfirmDialog(
+                  context,
+                  title: '清空所有专注记录？',
+                  message: '统计图表和连续天数将被重置，已收获的任务番茄数不会改变。此操作无法撤销。',
+                  confirmText: '清空',
+                  destructive: true,
+                );
+                if (!confirmed || !context.mounted) return;
+                stats.clearAll();
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(content: Text('专注记录已清空')),
+                  );
+              },
+            ),
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              AppSettingRow(
+                icon: Icons.query_stats_rounded,
+                title: '应用使用情况',
+                subtitle: '需要系统使用情况访问；只在统计页展示汇总',
+                value: '去授权',
+                onTap: () => const AppUsageService().openAccessSettings(),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const AppSectionHeader(
+          title: '跨设备同步',
+          subtitle: '只连接你自己填写的文件服务器',
+          icon: Icons.cloud_sync_rounded,
+        ),
+        AppGroup(
+          children: [
+            AppSettingRow(
+              icon: Icons.cloud_sync_rounded,
+              title: '文件服务器同步',
+              subtitle: sync.isConfigured
+                  ? (sync.lastError ??
+                        (sync.autoSync ? '自动同步已开启' : '手动同步'))
+                  : 'WebDAV / Alist / FTP，自建才安全',
+              value: sync.statusLabel,
+              onTap: () => showSyncSettings(context),
+            ),
+            if (sync.isConfigured)
+              AppSettingRow(
+                icon: Icons.sync_rounded,
+                title: '立即同步',
+                subtitle: sync.lastSyncAt == null
+                    ? '还没有同步过'
+                    : '上次同步 ${relativeDayLabel(sync.lastSyncAt!)} ${clockLabel(sync.lastSyncAt!)}',
+                value: sync.isSyncing ? '同步中…' : null,
+                onTap: sync.isSyncing
+                    ? null
+                    : () async {
+                        final ok = await sync.syncNow();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? '同步完成，任务和专注记录已合并'
+                                    : (sync.lastError ?? '同步失败'),
+                              ),
+                            ),
+                          );
+                      },
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const AppSectionHeader(
+          title: '关于落·番茄',
+          subtitle: '数据、安全与版本',
+          icon: Icons.info_outline_rounded,
+        ),
+        AppGroup(
+          children: [
+            const AppSettingRow(
+              icon: Icons.shield_outlined,
+              title: '只属于你的数据',
+              subtitle: '所有任务与记录只保存在本机',
+            ),
+            AppSettingRow(
+              icon: Icons.verified_user_outlined,
+              title: '安全与权限',
+              subtitle: '数据去向、按需权限与文件服务器说明',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SecurityPage(),
+                ),
+              ),
+            ),
+            AppSettingRow(
+              icon: Icons.info_outline_rounded,
+              title: '版本',
+              subtitle: '落·番茄',
+              value: '2.2.0',
+              onTap: () => showLicensePage(
+                context: context,
+                applicationName: '落·番茄',
+                applicationVersion: '2.2.0',
+                applicationLegalese: '把时间种成番茄。',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 26),
+        const Center(child: TomatoMark(size: 34)),
+        const SizedBox(height: 10),
+        Center(
+          child: Text(
+            '落·番茄 · 把时间种成番茄',
+            style: TextStyle(
+              fontSize: 10.5,
+              letterSpacing: 0.8,
+              color: surfaces.faint,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Center(
+          child: Text(
+            '用 Flutter 认真制作',
+            style: TextStyle(
+              fontSize: 9.5,
+              color: surfaces.faint.withValues(alpha: 0.8),
+            ),
+          ),
+        ),
+      ],
+    );
 
     return SafeArea(
       bottom: false,
@@ -271,699 +928,6 @@ class _SettingsPageState extends State<SettingsPage> {
             constraints: const BoxConstraints(maxWidth: 1200),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final content = Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    PageHeader(
-                      eyebrow: '我的',
-                      title: '偏好设置',
-                      subtitle: '调整专注、锁机、白名单与同步方式。',
-                    ),
-                    const SizedBox(height: 20),
-                    _ProfileCard(
-                      streak: stats.streak,
-                      totalSessions: stats.totalSessions,
-                      todayMinutes: stats.todayMinutes,
-                    ),
-                    const SizedBox(height: 20),
-                    _SettingRow(
-                      icon: Icons.tune_rounded,
-                      title: '专注增强',
-                      subtitle: '专注节奏、学霸模式、锁机、白名单与通知',
-                      value: _focusExpanded ? '收起' : '展开',
-                      onTap: () =>
-                          setState(() => _focusExpanded = !_focusExpanded),
-                    ),
-                    const SizedBox(height: 10),
-                    if (_focusExpanded) ...[
-                      const _SectionLabel(title: '专注节奏'),
-                      const SizedBox(height: 9),
-                      SoftCard(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        radius: 16,
-                        child: Column(
-                          children: [
-                            _SettingRow(
-                              icon: Icons.timer_rounded,
-                              title: '专注时长',
-                              subtitle: '一颗番茄有多久',
-                              value: '${settings.focusMinutes} 分钟',
-                              onTap: () async {
-                                final result = await _showNumberSheet(
-                                  context,
-                                  title: '专注时长',
-                                  description: '让一颗番茄刚好装下一段注意力。',
-                                  value: settings.focusMinutes,
-                                  min: 5,
-                                  max: 90,
-                                  step: 5,
-                                  unit: '分钟',
-                                  presets: const [15, 25, 45, 60],
-                                );
-                                if (result != null) {
-                                  settingsController.setFocusMinutes(result);
-                                }
-                              },
-                            ),
-                            _RowDivider(),
-                            _SettingRow(
-                              icon: Icons.coffee_rounded,
-                              title: '短休息',
-                              subtitle: '每颗番茄之间的小憩',
-                              value: '${settings.shortBreakMinutes} 分钟',
-                              onTap: () async {
-                                final result = await _showNumberSheet(
-                                  context,
-                                  title: '短休息',
-                                  description: '起身伸个懒腰，让眼睛看看远处。',
-                                  value: settings.shortBreakMinutes,
-                                  min: 1,
-                                  max: 30,
-                                  step: 1,
-                                  unit: '分钟',
-                                  presets: const [3, 5, 10],
-                                );
-                                if (result != null) {
-                                  settingsController.setShortBreakMinutes(
-                                    result,
-                                  );
-                                }
-                              },
-                            ),
-                            _RowDivider(),
-                            _SettingRow(
-                              icon: Icons.nights_stay_rounded,
-                              title: '长休息',
-                              subtitle: '完成一组番茄后的奖励',
-                              value: '${settings.longBreakMinutes} 分钟',
-                              onTap: () async {
-                                final result = await _showNumberSheet(
-                                  context,
-                                  title: '长休息',
-                                  description: '一组结束后，值得更从容的休息。',
-                                  value: settings.longBreakMinutes,
-                                  min: 5,
-                                  max: 60,
-                                  step: 5,
-                                  unit: '分钟',
-                                  presets: const [10, 15, 20, 30],
-                                );
-                                if (result != null) {
-                                  settingsController.setLongBreakMinutes(
-                                    result,
-                                  );
-                                }
-                              },
-                            ),
-                            _RowDivider(),
-                            _SettingRow(
-                              icon: Icons.all_inclusive_rounded,
-                              title: '长休息间隔',
-                              subtitle: '每完成几颗番茄进入长休息',
-                              value: '每 ${settings.roundsPerLongBreak} 颗',
-                              onTap: () async {
-                                final result = await _showNumberSheet(
-                                  context,
-                                  title: '长休息间隔',
-                                  description: '一组番茄的数量，建议 3 到 5 颗。',
-                                  value: settings.roundsPerLongBreak,
-                                  min: 2,
-                                  max: 8,
-                                  step: 1,
-                                  unit: '颗',
-                                  presets: const [2, 3, 4, 5, 6],
-                                );
-                                if (result != null) {
-                                  settingsController.setRoundsPerLongBreak(
-                                    result,
-                                  );
-                                }
-                              },
-                            ),
-                            _RowDivider(),
-                            _SettingRow(
-                              icon: Icons.flag_rounded,
-                              title: '每日目标',
-                              subtitle: '今天想专注多久',
-                              value: '${settings.dailyGoalMinutes} 分钟',
-                              onTap: () async {
-                                final result = await _showNumberSheet(
-                                  context,
-                                  title: '每日目标',
-                                  description: '一个够得着的目标，更容易被完成。',
-                                  value: settings.dailyGoalMinutes,
-                                  min: 30,
-                                  max: 480,
-                                  step: 30,
-                                  unit: '分钟',
-                                  presets: const [60, 90, 120, 180, 240],
-                                );
-                                if (result != null) {
-                                  settingsController.setDailyGoalMinutes(
-                                    result,
-                                  );
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      const _SectionLabel(title: '自动化与提醒'),
-                      const SizedBox(height: 9),
-                      SoftCard(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        radius: 16,
-                        child: Column(
-                          children: [
-                            _SwitchRow(
-                              icon: Icons.play_circle_outline_rounded,
-                              title: '自动开始休息',
-                              subtitle: '专注结束后，小憩自动开始',
-                              value: settings.autoStartBreak,
-                              onChanged: settingsController.setAutoStartBreak,
-                            ),
-                            _RowDivider(),
-                            _SwitchRow(
-                              icon: Icons.autorenew_rounded,
-                              title: '自动开始下一颗',
-                              subtitle: '休息结束后，继续下一轮专注',
-                              value: settings.autoStartFocus,
-                              onChanged: settingsController.setAutoStartFocus,
-                            ),
-                            _RowDivider(),
-                            _SwitchRow(
-                              icon: Icons.notifications_active_outlined,
-                              title: '系统通知',
-                              subtitle: '结束计时后在通知栏提醒（Android）',
-                              value: settings.notificationsEnabled,
-                              onChanged:
-                                  settingsController.setNotificationsEnabled,
-                            ),
-                            _RowDivider(),
-                            _SwitchRow(
-                              icon: Icons.shield_moon_outlined,
-                              title: '学霸模式',
-                              subtitle: '切换 App 时全屏提醒，计时结束自动回来（Android 无障碍守护）',
-                              value: settings.strictMode,
-                              onChanged: (value) async {
-                                settingsController.setStrictMode(value);
-                                if (value) await _ensureStrictGuard(context);
-                              },
-                            ),
-                            if (!kIsWeb &&
-                                defaultTargetPlatform ==
-                                    TargetPlatform.android) ...[
-                              _RowDivider(),
-                              _SwitchRow(
-                                icon: Icons.fullscreen_rounded,
-                                title: '置顶全屏提醒',
-                                subtitle: '离开应用时全屏提醒；需要无障碍守护',
-                                value: settings.strictOverlay,
-                                onChanged: (value) async {
-                                  settingsController.setStrictOverlay(value);
-                                  if (value) await _ensureStrictGuard(context);
-                                },
-                              ),
-                              _RowDivider(),
-                              _SwitchRow(
-                                icon: Icons.lock_outline_rounded,
-                                title: '锁定任务',
-                                subtitle: '禁止桌面与多任务，开始时会由系统确认',
-                                value: settings.strictLockTask,
-                                onChanged: settingsController.setStrictLockTask,
-                              ),
-                              _RowDivider(),
-                              _SwitchRow(
-                                icon: Icons.notifications_off_outlined,
-                                title: '专注时静音通知',
-                                subtitle: '开启系统勿扰，结束后恢复；不读取通知内容',
-                                value: settings.strictDnd,
-                                onChanged: (value) async {
-                                  settingsController.setStrictDnd(value);
-                                  if (value) await _ensureDnd(context);
-                                },
-                              ),
-                              _RowDivider(),
-                              _SwitchRow(
-                                icon: Icons.visibility_off_outlined,
-                                title: '免打扰兜底',
-                                subtitle: '系统勿扰不可用时，用通知 snooze 拦截并放回',
-                                value: settings.strictSnoozeNotifications,
-                                onChanged: (value) async {
-                                  settingsController
-                                      .setStrictSnoozeNotifications(value);
-                                  if (value) {
-                                    await _ensureNotificationListener(context);
-                                  }
-                                },
-                              ),
-                              _RowDivider(),
-                              _SettingRow(
-                                icon: Icons.event_available_rounded,
-                                title: '本月退出机会',
-                                subtitle: '提前结束严格专注会消耗一次，每月自动恢复三次',
-                                value:
-                                    '剩余 ${settingsController.strictExitsRemaining}/3',
-                                onTap: null,
-                              ),
-                              _RowDivider(),
-                              _SwitchRow(
-                                icon: Icons.schedule_rounded,
-                                title: '睡眠 / 重要时段锁机',
-                                subtitle: '到点进入锁机，直到设定时长结束；尽量用后台闹钟拉起',
-                                value: settings.autoLockEnabled,
-                                onChanged:
-                                    settingsController.setAutoLockEnabled,
-                              ),
-                              if (settings.autoLockEnabled) ...[
-                                _RowDivider(),
-                                _SettingRow(
-                                  icon: Icons.alarm_rounded,
-                                  title: '每天开始时间',
-                                  subtitle: '每天这个时间自动开始严格专注',
-                                  value:
-                                      '${settings.autoLockHour.toString().padLeft(2, '0')}:${settings.autoLockMinute.toString().padLeft(2, '0')}',
-                                  onTap: () => _pickAutoLockTime(context),
-                                ),
-                                _RowDivider(),
-                                _SettingRow(
-                                  icon: Icons.timelapse_rounded,
-                                  title: '锁机时长（可跨夜）',
-                                  subtitle: '自动锁机开始后持续的时间',
-                                  value: '${settings.autoLockMinutes} 分钟',
-                                  onTap: () => _pickAutoLockDuration(context),
-                                ),
-                                _RowDivider(),
-                                _SettingRow(
-                                  icon: Icons.battery_saver_outlined,
-                                  title: '后台准时准备',
-                                  subtitle: '忽略电池优化并允许自启动，减少被系统限制',
-                                  value: '',
-                                  onTap: () => _showAutoLockSetup(context),
-                                ),
-                              ],
-                              _RowDivider(),
-                              _SettingRow(
-                                icon: Icons.apps_rounded,
-                                title: '应用白名单',
-                                subtitle: '严格专注时允许打开的应用；为空则不允许其他 App',
-                                value: settings.whitelistPackages.isEmpty
-                                    ? '未设置'
-                                    : '${settings.whitelistPackages.length} 个',
-                                onTap: () => showAppWhitelistPicker(context),
-                              ),
-                              _RowDivider(),
-                              _SettingRow(
-                                icon: Icons.accessibility_new_rounded,
-                                title: '学霸守护设置',
-                                subtitle: '打开系统无障碍设置，开启或关闭置顶守护',
-                                value: '',
-                                onTap: () => const ImmersiveModeService()
-                                    .openAccessibilitySettings(),
-                              ),
-                            ],
-                            _RowDivider(),
-                            _SwitchRow(
-                              icon: Icons.volume_up_outlined,
-                              title: '声音提醒',
-                              subtitle: '番茄完成时播放提示音',
-                              value: settings.soundEnabled,
-                              onChanged: settingsController.setSoundEnabled,
-                            ),
-                            _RowDivider(),
-                            _SwitchRow(
-                              icon: Icons.vibration_rounded,
-                              title: '震动反馈',
-                              subtitle: '完成番茄时轻轻震动一下',
-                              value: settings.hapticsEnabled,
-                              onChanged: settingsController.setHapticsEnabled,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-                    const SizedBox(height: 20),
-                    const _SectionLabel(title: '主模式'),
-                    const SizedBox(height: 9),
-                    SoftCard(
-                      padding: const EdgeInsets.all(14),
-                      radius: 16,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SegmentedButton<PrimaryMode>(
-                            segments: [
-                              for (final mode in PrimaryMode.values)
-                                ButtonSegment(
-                                  value: mode,
-                                  label: Text(mode.label),
-                                  icon: Icon(
-                                    mode == PrimaryMode.guard
-                                        ? Icons.shield_outlined
-                                        : Icons.timer_outlined,
-                                  ),
-                                ),
-                            ],
-                            selected: {settings.primaryMode},
-                            onSelectionChanged: (selection) =>
-                                settingsController.setPrimaryMode(
-                                  selection.first,
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            settings.primaryMode.hint,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: context.surfaces.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const _SectionLabel(title: '外观'),
-                    const SizedBox(height: 9),
-                    SoftCard(
-                      padding: const EdgeInsets.all(8),
-                      radius: 16,
-                      child: Row(
-                        children: [
-                          for (final mode in AppThemeMode.values)
-                            Expanded(
-                              child: _ThemeOption(
-                                mode: mode,
-                                selected: settings.themeMode == mode,
-                                onTap: () =>
-                                    settingsController.setThemeMode(mode),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SoftCard(
-                      padding: const EdgeInsets.all(14),
-                      radius: 16,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.palette_outlined,
-                                size: 18,
-                                color: context.surfaces.muted,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '背景纹理',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '纯矢量绘制，不增加安装包体积',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: context.surfaces.faint,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                settings.backgroundPattern.label,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: context.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final pattern in BackgroundPattern.values)
-                                _PatternChip(
-                                  pattern: pattern,
-                                  selected:
-                                      settings.backgroundPattern == pattern,
-                                  onTap: () => settingsController
-                                      .setBackgroundPattern(pattern),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SoftCard(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      radius: 16,
-                      child: Column(
-                        children: [
-                          _SwitchRow(
-                            icon: Icons.blur_on_rounded,
-                            title: '毛玻璃效果',
-                            subtitle: '更通透，但低端设备可能掉帧；关闭更流畅',
-                            value: settings.glassEffects,
-                            onChanged: settingsController.setGlassEffects,
-                          ),
-                          _RowDivider(),
-                          _SwitchRow(
-                            icon: Icons.pets_rounded,
-                            title: '落落看板娘',
-                            subtitle: '让猫娘落落陪你一起专注',
-                            value: settings.companionEnabled,
-                            onChanged: settingsController.setCompanionEnabled,
-                          ),
-                          _RowDivider(),
-                          _SwitchRow(
-                            icon: Icons.cloud_outlined,
-                            title: '天气背景',
-                            subtitle: '根据所选城市天气改变专注背景；缓存可离线',
-                            value: settings.weatherBackgroundEnabled,
-                            onChanged:
-                                settingsController.setWeatherBackgroundEnabled,
-                          ),
-                          if (settings.weatherBackgroundEnabled) ...[
-                            _RowDivider(),
-                            _SettingRow(
-                              icon: Icons.location_city_rounded,
-                              title: '天气城市',
-                              subtitle: '不申请定位；只请求所选城市的天气',
-                              value: settings.weatherCity,
-                              onTap: () => _pickWeatherCity(context),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const _SectionLabel(title: '数据'),
-                    const SizedBox(height: 9),
-                    SoftCard(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      radius: 16,
-                      child: Column(
-                        children: [
-                          _SettingRow(
-                            icon: Icons.cleaning_services_outlined,
-                            title: '清除已完成任务',
-                            subtitle: tasks.completed.isEmpty
-                                ? '暂时没有已完成任务'
-                                : '共 ${tasks.completed.length} 个，专注记录会保留',
-                            value: '',
-                            onTap: () async {
-                              if (tasks.completed.isEmpty) return;
-                              final confirmed = await showConfirmDialog(
-                                context,
-                                title: '清除已完成任务？',
-                                message:
-                                    '将移除 ${tasks.completed.length} 个已完成任务，专注记录和统计数据不会受到影响。',
-                                confirmText: '清除',
-                                destructive: true,
-                              );
-                              if (!confirmed || !context.mounted) return;
-                              final count = tasks.clearCompleted();
-                              HapticFeedback.mediumImpact();
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(content: Text('已清理 $count 个任务')),
-                                );
-                            },
-                          ),
-                          _RowDivider(),
-                          _SettingRow(
-                            icon: Icons.delete_sweep_outlined,
-                            title: '清空专注记录',
-                            subtitle: stats.totalSessions == 0
-                                ? '还没有专注记录'
-                                : '共 $stats.totalSessions 条，无法恢复',
-                            value: '',
-                            onTap: () async {
-                              if (stats.totalSessions == 0) return;
-                              final confirmed = await showConfirmDialog(
-                                context,
-                                title: '清空所有专注记录？',
-                                message: '统计图表和连续天数将被重置，已收获的任务番茄数不会改变。此操作无法撤销。',
-                                confirmText: '清空',
-                                destructive: true,
-                              );
-                              if (!confirmed || !context.mounted) return;
-                              stats.clearAll();
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  const SnackBar(content: Text('专注记录已清空')),
-                                );
-                            },
-                          ),
-                          if (!kIsWeb &&
-                              defaultTargetPlatform ==
-                                  TargetPlatform.android) ...[
-                            _RowDivider(),
-                            _SettingRow(
-                              icon: Icons.query_stats_rounded,
-                              title: '应用使用情况',
-                              subtitle: '需要系统使用情况访问；只在统计页展示汇总',
-                              value: '去授权',
-                              onTap: () =>
-                                  const AppUsageService().openAccessSettings(),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const _SectionLabel(title: '跨设备同步'),
-                    const SizedBox(height: 9),
-                    SoftCard(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      radius: 16,
-                      child: Column(
-                        children: [
-                          _SettingRow(
-                            icon: Icons.cloud_sync_rounded,
-                            title: '文件服务器同步',
-                            subtitle: sync.isConfigured
-                                ? (sync.lastError ??
-                                      (sync.autoSync ? '自动同步已开启' : '手动同步'))
-                                : 'WebDAV / Alist / FTP，自建才安全',
-                            value: sync.statusLabel,
-                            onTap: () => showSyncSettings(context),
-                          ),
-                          if (sync.isConfigured) ...[
-                            _RowDivider(),
-                            _SettingRow(
-                              icon: Icons.sync_rounded,
-                              title: '立即同步',
-                              subtitle: sync.lastSyncAt == null
-                                  ? '还没有同步过'
-                                  : '上次同步 ${relativeDayLabel(sync.lastSyncAt!)} ${clockLabel(sync.lastSyncAt!)}',
-                              value: sync.isSyncing ? '同步中…' : '',
-                              onTap: sync.isSyncing
-                                  ? null
-                                  : () async {
-                                      final ok = await sync.syncNow();
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context)
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              ok
-                                                  ? '同步完成，任务和专注记录已合并'
-                                                  : (sync.lastError ?? '同步失败'),
-                                            ),
-                                          ),
-                                        );
-                                    },
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const _SectionLabel(title: '关于落·番茄'),
-                    const SizedBox(height: 9),
-                    SoftCard(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      radius: 16,
-                      child: Column(
-                        children: [
-                          _SettingRow(
-                            icon: Icons.shield_outlined,
-                            title: '只属于你的数据',
-                            subtitle: '所有任务与记录只保存在本机',
-                            value: '',
-                            onTap: null,
-                          ),
-                          _RowDivider(),
-                          _SettingRow(
-                            icon: Icons.verified_user_outlined,
-                            title: '安全与权限',
-                            subtitle: '数据去向、按需权限与文件服务器说明',
-                            value: '',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const SecurityPage(),
-                              ),
-                            ),
-                          ),
-                          _RowDivider(),
-                          _SettingRow(
-                            icon: Icons.info_outline_rounded,
-                            title: '版本',
-                            subtitle: '落·番茄',
-                            value: '2.2.0',
-                            onTap: () => showLicensePage(
-                              context: context,
-                              applicationName: '落·番茄',
-                              applicationVersion: '2.2.0',
-                              applicationLegalese: '把时间种成番茄。',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 26),
-                    const Center(child: TomatoMark(size: 34)),
-                    const SizedBox(height: 10),
-                    Center(
-                      child: Text(
-                        '落·番茄 · 把时间种成番茄',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          letterSpacing: 0.8,
-                          color: context.surfaces.faint,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Center(
-                      child: Text(
-                        '用 Flutter 认真制作',
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          color: context.surfaces.faint.withValues(alpha: 0.8),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
                 if (constraints.maxWidth < 940) return content;
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1006,50 +970,75 @@ class _SettingsSidebar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final progress = settings.dailyGoalMinutes == 0
         ? 0.0
-        : stats.todayMinutes / settings.dailyGoalMinutes;
+        : (stats.todayMinutes / settings.dailyGoalMinutes)
+              .clamp(0.0, 1.0)
+              .toDouble();
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SoftCard(
           padding: const EdgeInsets.all(18),
-          radius: 16,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              SectionTitle(
+                title: '今日专注',
+                subtitle: '连续 ${stats.streak} 天 · 今天 ${stats.todaySessions} 颗',
+              ),
+              const SizedBox(height: 12),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      '${stats.todayMinutes}',
+                      style: TextStyle(
+                        fontSize: 36,
+                        height: 1,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.6,
+                        color: context.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '分钟',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: surfaces.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SoftProgressBar(value: progress, height: 6),
+              const SizedBox(height: 8),
               Row(
                 children: [
-                  Icon(Icons.today_rounded, size: 16, color: scheme.primary),
-                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      '目标 ${settings.dailyGoalMinutes} 分钟',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: surfaces.faint),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Text(
-                    '今日专注',
+                    '${(progress * 100).round()}%',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w600,
                       color: surfaces.muted,
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${stats.todayMinutes}',
-                style: TextStyle(
-                  fontSize: 34,
-                  height: 1,
-                  fontWeight: FontWeight.w700,
-                  color: context.onSurface,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '分钟 · ${stats.todaySessions} 颗番茄 · 连续 ${stats.streak} 天',
-                style: TextStyle(fontSize: 10.5, color: surfaces.faint),
-              ),
-              const SizedBox(height: 12),
-              SoftProgressBar(value: progress, height: 6),
-              const SizedBox(height: 8),
-              Text(
-                '目标 ${settings.dailyGoalMinutes} 分钟',
-                style: TextStyle(fontSize: 10, color: surfaces.faint),
               ),
             ],
           ),
@@ -1057,40 +1046,20 @@ class _SettingsSidebar extends StatelessWidget {
         const SizedBox(height: 14),
         SoftCard(
           padding: const EdgeInsets.all(18),
-          radius: 16,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.cloud_sync_rounded,
-                    size: 16,
-                    color: sync.isConfigured ? scheme.primary : surfaces.faint,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    '同步状态',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: surfaces.muted,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              Text(
-                sync.isConfigured
+              SectionTitle(
+                title: '同步状态',
+                subtitle: sync.isConfigured
                     ? (sync.autoSync ? '自动同步已开启' : '手动同步')
                     : '未开启，数据只在本机',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: context.onSurface,
+                trailing: AppBadge(
+                  label: sync.statusLabel,
+                  color: sync.isConfigured ? scheme.primary : surfaces.muted,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 10),
               Text(
                 sync.lastError ??
                     (sync.lastSyncAt == null
@@ -1122,30 +1091,16 @@ class _SettingsSidebar extends StatelessWidget {
         const SizedBox(height: 14),
         SoftCard(
           padding: const EdgeInsets.all(18),
-          radius: 16,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.eco_rounded, size: 16, color: surfaces.faint),
-                  const SizedBox(width: 7),
-                  Text(
-                    '桌面小贴士',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: surfaces.muted,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
+              const SectionTitle(title: '桌面小贴士'),
+              const SizedBox(height: 8),
               Text(
                 '把窗口放在屏幕一侧，拨一颗番茄，让桌面也成为一个安静的自习室。',
                 style: TextStyle(
                   fontSize: 10.5,
-                  height: 1.7,
+                  height: 1.6,
                   color: surfaces.faint,
                 ),
               ),
@@ -1170,50 +1125,101 @@ class _ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = context.isDark;
+    final start = scheme.primaryContainer;
+    final end = Color.lerp(
+      scheme.primaryContainer,
+      scheme.surface,
+      dark ? 0.30 : 0.42,
+    )!;
+    final onHero = scheme.onPrimaryContainer;
+    final onHeroMuted = onHero.withValues(alpha: 0.72);
     return SoftCard(
       padding: const EdgeInsets.all(18),
-      radius: 18,
-      child: Row(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [start, end],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: context.primary.withValues(
-                alpha: context.isDark ? 0.18 : 0.09,
+          Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: scheme.surface.withValues(
+                    alpha: dark ? 0.22 : 0.60,
+                  ),
+                  border: Border.all(
+                    color: onHero.withValues(alpha: 0.14),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const TomatoMark(size: 32),
               ),
-              border: Border.all(color: surfaces.border.withValues(alpha: 0.9)),
-            ),
-            alignment: Alignment.center,
-            child: const TomatoMark(size: 34),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '番茄种植者',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontSize: 19),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '番茄种植者',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: onHero,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      totalSessions == 0
+                          ? '今天也来种下第一颗番茄吧'
+                          : '已种下 $totalSessions 颗番茄 · 今日 $todayMinutes 分钟',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.4,
+                        color: onHeroMuted,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  totalSessions == 0
-                      ? '今天也来种下第一颗番茄吧'
-                      : '已种下 $totalSessions 颗番茄 · 今日 $todayMinutes 分钟',
-                  style: TextStyle(fontSize: 11, color: surfaces.muted),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          InfoPill(
-            icon: Icons.local_fire_department_rounded,
-            label: '$streak 天',
-            color: streak > 0 ? AppPalette.tomato : surfaces.muted,
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _ProfileStat(
+                  value: '$streak',
+                  unit: '天',
+                  label: '连续专注',
+                ),
+              ),
+              Expanded(
+                child: _ProfileStat(
+                  value: '$todayMinutes',
+                  unit: '分钟',
+                  label: '今日专注',
+                ),
+              ),
+              Expanded(
+                child: _ProfileStat(
+                  value: '$totalSessions',
+                  unit: '颗',
+                  label: '累计番茄',
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1221,194 +1227,186 @@ class _ProfileCard extends StatelessWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 1.6,
-          color: context.surfaces.muted,
-        ),
-      ),
-    );
-  }
-}
-
-class _RowDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 58, right: 16),
-      child: Divider(
-        height: 1,
-        color: context.surfaces.border.withValues(alpha: 0.55),
-      ),
-    );
-  }
-}
-
-class _SettingRow extends StatelessWidget {
-  const _SettingRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat({
     required this.value,
+    required this.unit,
+    required this.label,
+  });
+
+  final String value;
+  final String unit;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final onHero = scheme.onPrimaryContainer;
+    final muted = onHero.withValues(alpha: 0.72);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 20,
+                  height: 1.1,
+                  fontWeight: FontWeight.w700,
+                  color: onHero,
+                ),
+              ),
+              const SizedBox(width: 3),
+              Text(
+                unit,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                  color: muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 10.5, color: muted),
+        ),
+      ],
+    );
+  }
+}
+
+class _SeedPicker extends StatelessWidget {
+  const _SeedPicker({required this.selected, required this.onSelected});
+
+  final AppColorSeed selected;
+  final ValueChanged<AppColorSeed> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final maxWidth = constraints.maxWidth;
+        final columns = maxWidth.isFinite
+            ? ((maxWidth + gap) / 78).floor().clamp(4, 8).toInt()
+            : 8;
+        final itemWidth = maxWidth.isFinite
+            ? (maxWidth - gap * (columns - 1)) / columns
+            : 78.0;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final seed in AppColorSeed.values)
+              SizedBox(
+                width: itemWidth,
+                child: _SeedChoice(
+                  seed: seed,
+                  selected: seed == selected,
+                  onTap: () => onSelected(seed),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SeedChoice extends StatelessWidget {
+  const _SeedChoice({
+    required this.seed,
+    required this.selected,
     required this.onTap,
   });
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String value;
-  final VoidCallback? onTap;
+  final AppColorSeed seed;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
     final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(
-                  alpha: context.isDark ? 0.15 : 0.075,
-                ),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 17, color: scheme.primary),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
+    final surfaces = context.surfaces;
+    final dark = context.isDark;
+    final color = dark ? seed.darkPrimary : seed.primary;
+    final onColor = ThemeData.estimateBrightnessForColor(color) ==
+            Brightness.dark
+        ? Colors.white
+        : const Color(0xFF1B1110);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${seed.label}配色',
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: selected
+              ? scheme.primary.withValues(alpha: dark ? 0.20 : 0.10)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          border: Border.all(
+            color: selected ? scheme.primary : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              if (selected) return;
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: context.onSurface,
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: color,
                     ),
+                    alignment: Alignment.center,
+                    child: selected
+                        ? Icon(Icons.check_rounded, size: 19, color: onColor)
+                        : null,
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 7),
                   Text(
-                    subtitle,
-                    maxLines: 2,
+                    seed.label,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.45,
-                      color: surfaces.faint,
+                      fontSize: 12,
+                      height: 1.2,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? scheme.primary : surfaces.muted,
                     ),
                   ),
                 ],
               ),
             ),
-            if (value.isNotEmpty)
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: surfaces.muted,
-                ),
-              ),
-            if (onTap != null) ...[
-              const SizedBox(width: 3),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 17,
-                color: surfaces.faint,
-              ),
-            ],
-          ],
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(
-                alpha: context.isDark ? 0.15 : 0.075,
-              ),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 17, color: scheme.primary),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: context.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: TextStyle(fontSize: 10.5, color: surfaces.faint),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: (next) {
-              HapticFeedback.selectionClick();
-              onChanged(next);
-            },
-          ),
-        ],
       ),
     );
   }
@@ -1429,105 +1427,60 @@ class _PatternChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final surfaces = context.surfaces;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: context.isDark ? 0.2 : 0.1)
-              : surfaces.cardMuted.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected
-                ? scheme.primary.withValues(alpha: 0.35)
-                : surfaces.border.withValues(alpha: 0.6),
+    final background = selected ? scheme.primary : surfaces.cardMuted;
+    final foreground = selected ? scheme.onPrimary : surfaces.muted;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(pattern.icon, size: 15, color: foreground),
+                const SizedBox(width: 6),
+                Text(
+                  pattern.label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.2,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: foreground,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              pattern.icon,
-              size: 16,
-              color: selected ? scheme.primary : surfaces.muted,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              pattern.label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? scheme.primary : surfaces.muted,
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 }
 
-class _ThemeOption extends StatelessWidget {
-  const _ThemeOption({
-    required this.mode,
-    required this.selected,
-    required this.onTap,
-  });
+String _themeModeLabel(AppThemeMode mode) => switch (mode) {
+  AppThemeMode.system => '跟随系统',
+  AppThemeMode.light => '浅色',
+  AppThemeMode.dark => '深色',
+};
 
-  final AppThemeMode mode;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final surfaces = context.surfaces;
-    final (label, icon) = switch (mode) {
-      AppThemeMode.system => ('跟随系统', Icons.brightness_auto_rounded),
-      AppThemeMode.light => ('浅色', Icons.light_mode_rounded),
-      AppThemeMode.dark => ('深色', Icons.dark_mode_rounded),
-    };
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: context.isDark ? 0.2 : 0.1)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected
-                ? scheme.primary.withValues(alpha: 0.3)
-                : Colors.transparent,
-          ),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: selected ? scheme.primary : surfaces.muted,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? scheme.primary : surfaces.muted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+IconData _themeModeIcon(AppThemeMode mode) => switch (mode) {
+  AppThemeMode.system => Icons.brightness_auto_rounded,
+  AppThemeMode.light => Icons.light_mode_rounded,
+  AppThemeMode.dark => Icons.dark_mode_rounded,
+};
 
 Future<int?> _showNumberSheet(
   BuildContext context, {
