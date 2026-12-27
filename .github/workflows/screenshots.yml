@@ -2,8 +2,6 @@ name: UI Screenshots
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/flclash-ui-v3]
 
 permissions:
   contents: read

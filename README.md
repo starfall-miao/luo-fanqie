@@ -21,17 +21,33 @@
   桌面侧栏与移动端悬浮胶囊导航，今日页升级为仪表盘。
 
 <p align="center">
-  <img src="docs/screenshots/01-today.png" width="230" alt="今日工作台" />
-  <img src="docs/screenshots/02-growth.png" width="230" alt="成长计划" />
-  <img src="docs/screenshots/03-guard.png" width="230" alt="守护" />
+  <img src="docs/screenshots/01-today.png" width="180" alt="今日工作台" />
+  <img src="docs/screenshots/02-growth.png" width="180" alt="成长计划" />
+  <img src="docs/screenshots/03-guard.png" width="180" alt="守护" />
+  <img src="docs/screenshots/04-data.png" width="180" alt="数据" />
   <br />
-  <sub>今日 · 成长 · 守护</sub>
+  <sub>今日 · 成长 · 守护 · 数据</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/09-settings.png" width="180" alt="偏好设置" />
+  <img src="docs/screenshots/12-appearance.png" width="180" alt="外观与种子色" />
+  <img src="docs/screenshots/10-focus.png" width="180" alt="专注计时" />
+  <img src="docs/screenshots/11-session.png" width="180" alt="专注沉浸" />
+  <br />
+  <sub>偏好设置 · 外观与八套种子色 · 专注计时 · 沉浸专注</sub>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/08-wide-dashboard.png" width="760" alt="横屏工作台" />
   <br />
   <sub>横屏与桌面使用 236px 侧栏 + 内容区</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/13-wide-ocean-dark.png" width="760" alt="海湾种子色 + 纯黑模式" />
+  <br />
+  <sub>海湾种子色 + 纯黑模式 + 侧栏工作台</sub>
 </p>
 
 ## 界面与体验（v2.3）
