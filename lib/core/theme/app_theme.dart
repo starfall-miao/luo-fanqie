@@ -1,27 +1,75 @@
+// 落·番茄 - 主题设计
+//
+// 参考 FlClash（prism_ui）的设计语言：
+//   · 种子色 → Material 3 完整色板，浅/深色同源
+//   · 页面底色与卡片分层（surface → surfaceContainerLow → High）
+//   · 大圆角、无投影的卡片，胶囊按钮 / 分段控件 / 浮动导航
+//   · 纯黑模式（OLED）与八套可选种子色
+//
+// 所有页面统一通过 `context.surfaces` / `Theme.of(context).colorScheme`
+// 取色，不再硬编码暖色背景。
+
 import 'package:flutter/material.dart';
 
-/// 暮色番茄配色：暖奶油、番茄红与落日琥珀。
+/// 八套可选种子色。每套都给出浅色主色与深色主色，
+/// 其余角色由 Material 3 的 seed 算法推导。
+enum AppColorSeed {
+  tomato('番茄', Color(0xFFC63F22), Color(0xFFFF9075)),
+  sunset('落日', Color(0xFFA9560C), Color(0xFFFFB35C)),
+  forest('森林', Color(0xFF177A52), Color(0xFF6FD3A6)),
+  ocean('海湾', Color(0xFF256BD1), Color(0xFF84B8FF)),
+  violet('紫藤', Color(0xFF6D4FD8), Color(0xFFBBA5FF)),
+  sakura('樱粉', Color(0xFFC63F73), Color(0xFFFF9CBE)),
+  amber('琥珀', Color(0xFF9A6B08), Color(0xFFF4C152)),
+  graphite('石墨', Color(0xFF59616E), Color(0xFFB3BDCB));
+
+  const AppColorSeed(this.label, this.primary, this.darkPrimary);
+
+  final String label;
+  final Color primary;
+  final Color darkPrimary;
+}
+
+/// 全局圆角常量（对齐 FlClash 的 AppCorner）。
+class AppRadii {
+  AppRadii._();
+
+  static const double sm = 12;
+  static const double md = 16;
+  static const double lg = 20;
+  static const double xl = 24;
+  static const double group = 26;
+  static const double dialog = 28;
+  static const double pill = 999;
+}
+
+/// 语义色与标签色。它们独立于主题色，不随种子色变化，
+/// 用于优先级、领域、状态等需要稳定语义的位置。
 abstract final class AppPalette {
-  static const tomato = Color(0xFFD45137);
-  static const tomatoDeep = Color(0xFFB8412A);
+  static const tomato = Color(0xFFD94A2B);
+  static const tomatoDeep = Color(0xFFB93B21);
   static const coral = Color(0xFFFF8A65);
   static const apricot = Color(0xFFF4A261);
   static const sun = Color(0xFFFFC978);
   static const cream = Color(0xFFFFF8F1);
   static const ink = Color(0xFF2B1C19);
-  static const plum = Color(0xFF6D597A);
-  static const sage = Color(0xFF7FA88F);
-  static const sky = Color(0xFF5B7DB1);
+  static const plum = Color(0xFF7A5AC8);
+  static const sage = Color(0xFF2E9B6B);
+  static const sky = Color(0xFF3A78C9);
 
-  static const darkTomato = Color(0xFFF07A58);
-  static const darkCoral = Color(0xFFFFA27F);
+  static const darkTomato = Color(0xFFFF9075);
+  static const darkCoral = Color(0xFFFFB39D);
 
   static const _tagColors = <String, Color>{
-    '学习': Color(0xFFE85B3C),
-    '工作': Color(0xFF5B7DB1),
-    '生活': Color(0xFF6FA88A),
-    '阅读': Color(0xFFA98467),
-    '运动': Color(0xFFE09F3E),
+    '学习': Color(0xFF2F7BD9),
+    '工作': Color(0xFFD94A2B),
+    '生活': Color(0xFF2E9B6B),
+    '阅读': Color(0xFF8D6E55),
+    '运动': Color(0xFFC96A12),
+    '健康': Color(0xFF2E9B6B),
+    '创作': Color(0xFF6D4FD8),
+    '关系': Color(0xFFC63F73),
+    '财务': Color(0xFF9A6B08),
   };
 
   static Color tag(String tag) {
@@ -36,11 +84,11 @@ abstract final class AppPalette {
       tomato,
       sky,
       sage,
-      Color(0xFFA98467),
-      Color(0xFFE09F3E),
+      Color(0xFF8D6E55),
+      Color(0xFFC96A12),
       plum,
-      Color(0xFF4F9478),
-      Color(0xFFB06A8E),
+      Color(0xFF2F8F83),
+      Color(0xFFC63F73),
     ];
     return palette[hash % palette.length];
   }
@@ -48,12 +96,13 @@ abstract final class AppPalette {
   static Color tagSoft(String tag, Brightness brightness) {
     final base = AppPalette.tag(tag);
     return brightness == Brightness.dark
-        ? base.withValues(alpha: 0.20)
+        ? base.withValues(alpha: 0.22)
         : base.withValues(alpha: 0.11);
   }
 }
 
-/// 每个主题独有的表面颜色，用来做渐变背景、玻璃卡片和弱化文字。
+/// 每个主题独有的表面颜色，用来做渐变背景、卡片层级和弱化文字。
+/// 统一由 [ColorScheme] 推导，深浅色与纯黑模式自动适配。
 @immutable
 class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
   const AppSurfaceColors({
@@ -70,6 +119,8 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
     required this.sheet,
     required this.heroStart,
     required this.heroEnd,
+    required this.accent,
+    required this.onAccent,
   });
 
   final Color canvasTop;
@@ -86,36 +137,59 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
   final Color heroStart;
   final Color heroEnd;
 
-  static const light = AppSurfaceColors(
-    canvasTop: Color(0xFFF4F1EC),
-    canvasBottom: Color(0xFFE9E5DF),
-    card: Color(0xFFFFFFFF),
-    cardMuted: Color(0xFFF7F4EF),
-    border: Color(0xFFDED8D0),
-    muted: Color(0xFF6F6962),
-    faint: Color(0xFF9B948C),
-    glow: Color(0xFFC9876B),
-    track: Color(0xFFE9E3DB),
-    nav: Color(0xFFFFFFFF),
-    sheet: Color(0xFFFFFFFF),
-    heroStart: Color(0xFF2E2A27),
-    heroEnd: Color(0xFF56443A),
+  /// 当前种子色的强调色及其上的文字色（用于自绘容器）。
+  final Color accent;
+  final Color onAccent;
+
+  static AppSurfaceColors fromScheme(
+    ColorScheme scheme, {
+    required bool pureBlack,
+    required bool dark,
+  }) {
+    final card = dark
+        ? (pureBlack ? scheme.surfaceContainerLow : scheme.surfaceContainerLow)
+        : scheme.surfaceContainerLowest;
+    final cardMuted = dark
+        ? scheme.surfaceContainerHigh
+        : scheme.surfaceContainerHigh;
+    final canvasTop = pureBlack
+        ? const Color(0xFF000000)
+        : Color.lerp(scheme.surface, scheme.primary, dark ? 0.035 : 0.025)!;
+    final canvasBottom = dark
+        ? (pureBlack ? const Color(0xFF000000) : scheme.surfaceContainerLowest)
+        : Color.lerp(scheme.surface, scheme.primary, 0.085)!;
+    return AppSurfaceColors(
+      canvasTop: canvasTop,
+      canvasBottom: canvasBottom,
+      card: card,
+      cardMuted: cardMuted,
+      border: scheme.outlineVariant.withValues(alpha: dark ? 0.55 : 0.72),
+      muted: scheme.onSurfaceVariant,
+      faint: scheme.onSurfaceVariant.withValues(alpha: dark ? 0.62 : 0.66),
+      glow: scheme.primary,
+      track: scheme.surfaceContainerHighest,
+      nav: dark ? scheme.surfaceContainer : scheme.surfaceContainerLowest,
+      sheet: dark
+          ? (pureBlack ? const Color(0xFF111113) : scheme.surfaceContainerLow)
+          : scheme.surfaceContainerLowest,
+      heroStart: Color.lerp(scheme.primary, Colors.black, dark ? 0.12 : 0.3)!,
+      heroEnd: Color.lerp(scheme.tertiary, Colors.black, 0.38)!,
+      accent: scheme.primary,
+      onAccent: scheme.onPrimary,
+    );
+  }
+
+  /// 保留浅/深两套静态常量，便于测试与不依赖 BuildContext 的场景。
+  static final light = AppSurfaceColors.fromScheme(
+    AppTheme.lightTheme().colorScheme,
+    pureBlack: false,
+    dark: false,
   );
 
-  static const dark = AppSurfaceColors(
-    canvasTop: Color(0xFF141413),
-    canvasBottom: Color(0xFF1C1A18),
-    card: Color(0xFF202020),
-    cardMuted: Color(0xFF282522),
-    border: Color(0xFF383531),
-    muted: Color(0xFFB8B1A8),
-    faint: Color(0xFF7A736B),
-    glow: Color(0xFFB5836D),
-    track: Color(0xFF35312D),
-    nav: Color(0xFF1D1C1A),
-    sheet: Color(0xFF221F1D),
-    heroStart: Color(0xFF2C2824),
-    heroEnd: Color(0xFF5A4238),
+  static final dark = AppSurfaceColors.fromScheme(
+    AppTheme.darkTheme().colorScheme,
+    pureBlack: false,
+    dark: true,
   );
 
   @override
@@ -133,6 +207,8 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
     Color? sheet,
     Color? heroStart,
     Color? heroEnd,
+    Color? accent,
+    Color? onAccent,
   }) {
     return AppSurfaceColors(
       canvasTop: canvasTop ?? this.canvasTop,
@@ -148,6 +224,8 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
       sheet: sheet ?? this.sheet,
       heroStart: heroStart ?? this.heroStart,
       heroEnd: heroEnd ?? this.heroEnd,
+      accent: accent ?? this.accent,
+      onAccent: onAccent ?? this.onAccent,
     );
   }
 
@@ -171,6 +249,8 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
       sheet: Color.lerp(sheet, other.sheet, t)!,
       heroStart: Color.lerp(heroStart, other.heroStart, t)!,
       heroEnd: Color.lerp(heroEnd, other.heroEnd, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
     );
   }
 }
@@ -188,8 +268,8 @@ extension AppThemeContext on BuildContext {
   TextStyle get timerTextStyle => TextStyle(
     fontSize: 58,
     height: 1,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 1,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.5,
     fontFeatures: const [FontFeature.tabularFigures()],
     color: onSurface,
   );
@@ -204,59 +284,73 @@ abstract final class AppTheme {
 
   static const _fontFallback = <String>[
     'PingFang SC',
+    'HarmonyOS Sans SC',
     'Noto Sans CJK SC',
     'Noto Sans SC',
     'Microsoft YaHei',
     'Droid Sans Fallback',
   ];
 
-  static final light = _build(
-    brightness: Brightness.light,
-    scheme:
-        ColorScheme.fromSeed(
-          seedColor: AppPalette.tomato,
-          brightness: Brightness.light,
-        ).copyWith(
-          primary: AppPalette.tomato,
-          onPrimary: Colors.white,
-          secondary: AppPalette.apricot,
-          onSecondary: AppPalette.ink,
-          tertiary: AppPalette.plum,
-          surface: const Color(0xFFFFFFFF),
-          onSurface: AppPalette.ink,
-          surfaceContainerHighest: const Color(0xFFF2EEE8),
-          outline: const Color(0xFFBEB6AC),
-          outlineVariant: const Color(0xFFDED8D0),
-        ),
-    surfaces: AppSurfaceColors.light,
-  );
+  /// 默认浅色主题（保留旧 API，等价于 lightTheme()）。
+  static ThemeData get light => lightTheme();
 
-  static final dark = _build(
-    brightness: Brightness.dark,
-    scheme:
-        ColorScheme.fromSeed(
-          seedColor: AppPalette.darkTomato,
-          brightness: Brightness.dark,
-        ).copyWith(
-          primary: AppPalette.darkTomato,
-          onPrimary: const Color(0xFF2A110B),
-          secondary: AppPalette.darkCoral,
-          onSecondary: const Color(0xFF2A110B),
-          tertiary: const Color(0xFFC7B3E6),
-          surface: const Color(0xFF202020),
-          onSurface: const Color(0xFFF6ECE6),
-          surfaceContainerHighest: const Color(0xFF2C2925),
-          outline: const Color(0xFF6C655D),
-          outlineVariant: const Color(0xFF3A3733),
-        ),
-    surfaces: AppSurfaceColors.dark,
-  );
+  /// 默认深色主题（保留旧 API，等价于 darkTheme()）。
+  static ThemeData get dark => darkTheme();
 
-  static ThemeData _build({
-    required Brightness brightness,
-    required ColorScheme scheme,
-    required AppSurfaceColors surfaces,
+  static ThemeData lightTheme({
+    AppColorSeed seed = AppColorSeed.tomato,
+    bool pureBlack = false,
+  }) => _build(seed, Brightness.light, pureBlack: false);
+
+  static ThemeData darkTheme({
+    AppColorSeed seed = AppColorSeed.tomato,
+    bool pureBlack = false,
+  }) => _build(seed, Brightness.dark, pureBlack: pureBlack);
+
+  /// 在黑白之间选择对比度更高的前景色。
+  static Color _onColor(Color background) {
+    final luminance = background.computeLuminance();
+    final white = 1.05 / (luminance + 0.05);
+    final black = (luminance + 0.05) / 0.05;
+    return white >= black ? Colors.white : const Color(0xFF1B1110);
+  }
+
+  static ThemeData _build(
+    AppColorSeed seed,
+    Brightness brightness, {
+    required bool pureBlack,
   }) {
+    final dark = brightness == Brightness.dark;
+    final accent = dark ? seed.darkPrimary : seed.primary;
+    final onAccent = _onColor(accent);
+
+    var scheme = ColorScheme.fromSeed(
+      seedColor: seed.primary,
+      brightness: brightness,
+    ).copyWith(primary: accent, onPrimary: onAccent);
+
+    // 纯黑模式：OLED 深色，压低所有容器层级，避免泛灰。
+    if (pureBlack && dark) {
+      scheme = scheme.copyWith(
+        surface: const Color(0xFF000000),
+        surfaceContainerLowest: const Color(0xFF000000),
+        surfaceContainerLow: const Color(0xFF0C0C0E),
+        surfaceContainer: const Color(0xFF141416),
+        surfaceContainerHigh: const Color(0xFF1C1C1F),
+        surfaceContainerHighest: const Color(0xFF252528),
+        onSurface: const Color(0xFFF4F2F0),
+        onSurfaceVariant: const Color(0xFFB9B5B0),
+        outline: const Color(0xFF6E6A64),
+        outlineVariant: const Color(0xFF35332F),
+      );
+    }
+
+    final surfaces = AppSurfaceColors.fromScheme(
+      scheme,
+      pureBlack: pureBlack,
+      dark: dark,
+    );
+
     final base = ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -274,7 +368,7 @@ abstract final class AppTheme {
         )
         .copyWith(
           displayLarge: TextStyle(
-            fontSize: 38,
+            fontSize: 36,
             height: 1.15,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.8,
@@ -284,26 +378,27 @@ abstract final class AppTheme {
             fontSize: 30,
             height: 1.2,
             fontWeight: FontWeight.w700,
-            letterSpacing: -0.4,
+            letterSpacing: -0.5,
             color: scheme.onSurface,
           ),
           displaySmall: TextStyle(
-            fontSize: 24,
-            height: 1.25,
+            fontSize: 27,
+            height: 1.2,
             fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
+            letterSpacing: -0.5,
             color: scheme.onSurface,
           ),
           headlineLarge: TextStyle(
-            fontSize: 22,
-            height: 1.3,
+            fontSize: 24,
+            height: 1.25,
             fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
             color: scheme.onSurface,
           ),
           headlineMedium: TextStyle(
-            fontSize: 19,
+            fontSize: 20,
             height: 1.3,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
             color: scheme.onSurface,
           ),
           headlineSmall: TextStyle(
@@ -313,8 +408,8 @@ abstract final class AppTheme {
             color: scheme.onSurface,
           ),
           titleLarge: TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w600,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
             color: scheme.onSurface,
           ),
           titleMedium: TextStyle(
@@ -322,42 +417,69 @@ abstract final class AppTheme {
             fontWeight: FontWeight.w600,
             color: scheme.onSurface,
           ),
+          titleSmall: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurface,
+          ),
           bodyLarge: TextStyle(
             fontSize: 15,
-            height: 1.55,
+            height: 1.5,
             color: scheme.onSurface,
           ),
           bodyMedium: TextStyle(
             fontSize: 13.5,
-            height: 1.5,
+            height: 1.45,
             color: scheme.onSurface,
           ),
           bodySmall: TextStyle(
             fontSize: 12,
-            height: 1.45,
+            height: 1.4,
             color: surfaces.muted,
           ),
           labelLarge: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.2,
+            letterSpacing: 0.1,
             color: scheme.onSurface,
           ),
           labelMedium: TextStyle(
             fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.1,
+            color: surfaces.muted,
+          ),
+          labelSmall: TextStyle(
+            fontSize: 11,
             fontWeight: FontWeight.w500,
             letterSpacing: 0.2,
             color: surfaces.muted,
           ),
         );
-
     final effectiveTextTheme = debugFontFamily == null
         ? textTheme
         : textTheme.apply(fontFamily: debugFontFamily);
 
-    final roundedBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(18),
-      borderSide: BorderSide(color: surfaces.border),
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      borderSide: BorderSide.none,
+    );
+    const pillShape = StadiumBorder();
+    final cardShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.xl),
+    );
+    // 按钮/胶囊等控件显式指定的 TextStyle 不会自动继承截图测试字体，
+    // 这里统一带上字体族与中文回退，保证 golden 截图中按钮文字也能正常显示。
+    TextStyle labelStyle({
+      double fontSize = 14,
+      FontWeight fontWeight = FontWeight.w600,
+      double letterSpacing = 0.1,
+    }) => TextStyle(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      letterSpacing: letterSpacing,
+      fontFamily: debugFontFamily,
+      fontFamilyFallback: fontFallback,
     );
 
     return base.copyWith(
@@ -371,9 +493,19 @@ abstract final class AppTheme {
       splashFactory: InkSparkle.splashFactory,
       visualDensity: VisualDensity.standard,
       dividerTheme: DividerThemeData(
-        color: surfaces.border.withValues(alpha: 0.7),
+        color: surfaces.border.withValues(alpha: 0.65),
         thickness: 1,
         space: 1,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: _AppPageTransitionsBuilder(),
+          TargetPlatform.iOS: _AppPageTransitionsBuilder(),
+          TargetPlatform.macOS: _AppPageTransitionsBuilder(),
+          TargetPlatform.windows: _AppPageTransitionsBuilder(),
+          TargetPlatform.linux: _AppPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _AppPageTransitionsBuilder(),
+        },
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -384,74 +516,83 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
       ),
       iconTheme: IconThemeData(color: scheme.onSurface, size: 22),
+      cardTheme: CardThemeData(
+        color: surfaces.card,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: cardShape,
+      ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
-          minimumSize: const Size(0, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 22, vertical: 12),
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
+          shape: const WidgetStatePropertyAll(pillShape),
+          textStyle: WidgetStatePropertyAll(labelStyle()),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: scheme.primary,
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          shape: const StadiumBorder(),
+          textStyle: labelStyle(),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: scheme.onSurface,
           side: BorderSide(color: surfaces.border),
-          minimumSize: const Size(0, 50),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: const StadiumBorder(),
+          textStyle: labelStyle(),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: surfaces.cardMuted.withValues(alpha: 0.7),
+        fillColor: surfaces.cardMuted.withValues(alpha: dark ? 0.75 : 0.6),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 16,
+          horizontal: 16,
+          vertical: 15,
         ),
-        hintStyle: TextStyle(color: surfaces.faint, fontSize: 15),
-        border: roundedBorder,
-        enabledBorder: roundedBorder.copyWith(
-          borderSide: BorderSide(color: Colors.transparent),
+        hintStyle: TextStyle(
+          color: surfaces.faint,
+          fontSize: 14.5,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        focusedBorder: roundedBorder.copyWith(
-          borderSide: BorderSide(color: scheme.primary, width: 1.4),
+        labelStyle: TextStyle(
+          color: surfaces.muted,
+          fontSize: 13.5,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        errorBorder: roundedBorder.copyWith(
-          borderSide: BorderSide(color: scheme.error),
+        border: inputBorder,
+        enabledBorder: inputBorder,
+        focusedBorder: inputBorder.copyWith(
+          borderSide: BorderSide(color: scheme.primary, width: 1.5),
         ),
-        focusedErrorBorder: roundedBorder.copyWith(
-          borderSide: BorderSide(color: scheme.error, width: 1.4),
+        errorBorder: inputBorder.copyWith(
+          borderSide: BorderSide(color: scheme.error, width: 1.2),
+        ),
+        focusedErrorBorder: inputBorder.copyWith(
+          borderSide: BorderSide(color: scheme.error, width: 1.5),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: brightness == Brightness.dark
-            ? const Color(0xFFF3E7E0)
-            : const Color(0xFF2B1C19),
+        backgroundColor: dark ? const Color(0xFFF0EDEA) : const Color(0xFF1E1B1A),
         contentTextStyle: TextStyle(
-          color: brightness == Brightness.dark
-              ? const Color(0xFF2B1C19)
-              : const Color(0xFFFFF8F1),
+          color: dark ? const Color(0xFF1E1B1A) : const Color(0xFFF7F3EF),
           fontSize: 13.5,
           fontWeight: FontWeight.w500,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        actionTextColor: scheme.primary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        actionTextColor: dark ? scheme.primary : scheme.primaryContainer,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         elevation: 6,
         insetPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
       ),
@@ -459,15 +600,15 @@ abstract final class AppTheme {
         backgroundColor: surfaces.sheet,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: surfaces.sheet,
-        modalBarrierColor: Colors.black.withValues(alpha: 0.42),
+        modalBarrierColor: Colors.black.withValues(alpha: 0.45),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.dialog)),
         ),
         showDragHandle: false,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return scheme.onPrimary;
+          if (states.contains(WidgetState.selected)) return onAccent;
           return surfaces.faint;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
@@ -490,80 +631,101 @@ abstract final class AppTheme {
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: brightness == Brightness.dark
-              ? const Color(0xFFF3E7E0)
-              : const Color(0xFF2B1C19),
+          color: dark ? const Color(0xFFF0EDEA) : const Color(0xFF1E1B1A),
           borderRadius: BorderRadius.circular(10),
         ),
         textStyle: TextStyle(
-          color: brightness == Brightness.dark
-              ? const Color(0xFF2B1C19)
-              : const Color(0xFFFFF8F1),
+          color: dark ? const Color(0xFF1E1B1A) : const Color(0xFFF7F3EF),
           fontSize: 12,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
         ),
       ),
       datePickerTheme: DatePickerThemeData(
         backgroundColor: surfaces.sheet,
         headerBackgroundColor: scheme.primary,
         headerForegroundColor: scheme.onPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.xl),
+        ),
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: surfaces.sheet,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.xl),
+        ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surfaces.cardMuted,
-        selectedColor: scheme.primary.withValues(alpha: 0.12),
+        selectedColor: scheme.primaryContainer,
         labelStyle: TextStyle(
           fontSize: 12.5,
           fontWeight: FontWeight.w600,
           color: scheme.onSurface,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        side: BorderSide(color: surfaces.border),
+        secondaryLabelStyle: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: scheme.onPrimaryContainer,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+        ),
+        side: BorderSide.none,
         elevation: 0,
         pressElevation: 0,
+        showCheckmark: false,
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         iconColor: scheme.primary,
         dense: false,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: surfaces.sheet,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.dialog),
+        ),
         titleTextStyle: TextStyle(
-          fontSize: 18,
+          fontSize: 19,
           fontWeight: FontWeight.w700,
           color: scheme.onSurface,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
         ),
         contentTextStyle: TextStyle(
           fontSize: 14,
           height: 1.55,
-          color: scheme.onSurface,
+          color: surfaces.muted,
+          fontFamily: debugFontFamily,
+          fontFamilyFallback: fontFallback,
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        elevation: 3,
-        focusElevation: 4,
-        highlightElevation: 5,
+        shape: const CircleBorder(),
+        elevation: 2,
+        focusElevation: 3,
+        highlightElevation: 4,
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          shape: const WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
-          ),
+          shape: const WidgetStatePropertyAll(pillShape),
           side: WidgetStatePropertyAll(BorderSide(color: surfaces.border)),
-          textStyle: WidgetStatePropertyAll(
-            TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-          ),
+          textStyle: WidgetStatePropertyAll(labelStyle(fontSize: 13)),
+          visualDensity: VisualDensity.compact,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surfaces.nav,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.primary.withValues(alpha: 0.12),
+        indicatorColor: scheme.primaryContainer,
         height: 64,
         elevation: 0,
         labelTextStyle: WidgetStatePropertyAll(
@@ -571,8 +733,40 @@ abstract final class AppTheme {
             fontSize: 11,
             fontWeight: FontWeight.w600,
             color: scheme.onSurface,
+            fontFamily: debugFontFamily,
+            fontFamilyFallback: fontFallback,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 页面进入：淡入 + 轻微上移，时长 260ms，与 FlClash 的克制动效一致。
+class _AppPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _AppPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curve = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.035),
+          end: Offset.zero,
+        ).animate(curve),
+        child: child,
       ),
     );
   }

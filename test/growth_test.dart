@@ -25,6 +25,41 @@ void main() {
     expect(controller.habits.single.totalCheckIns, 1);
   });
 
+  test('今日习惯打卡可以撤销，并且重复撤销是幂等的', () {
+    final storage = MemoryStorage();
+    final controller = GrowthController(storage, clock: () => now);
+    controller.add(
+      GrowthItem(
+        id: 'habit-2',
+        title: '拉伸',
+        type: GrowthType.habit,
+        createdAt: now,
+      ),
+    );
+    controller.checkInHabit('habit-2');
+    expect(controller.isHabitCheckedToday('habit-2'), isTrue);
+    expect(controller.habits.single.streak, 1);
+    expect(controller.habits.single.progress, 1);
+
+    controller.uncheckHabitToday('habit-2');
+    expect(controller.isHabitCheckedToday('habit-2'), isFalse);
+    expect(controller.todayChecked, 0);
+    expect(controller.habits.single.streak, 0);
+    expect(controller.habits.single.totalCheckIns, 0);
+    expect(controller.habits.single.progress, 0);
+
+    // 再撤销一次不应变成负数。
+    controller.uncheckHabitToday('habit-2');
+    expect(controller.habits.single.totalCheckIns, 0);
+    expect(controller.habits.single.streak, 0);
+
+    // 重新打卡后状态与持久化都恢复。
+    controller.checkInHabit('habit-2');
+    final restored = GrowthController(storage, clock: () => now);
+    expect(restored.isHabitCheckedToday('habit-2'), isTrue);
+    expect(restored.habits.single.streak, 1);
+  });
+
   test('长期目标进度不会超过目标', () {
     final controller = GrowthController(MemoryStorage(), clock: () => now);
     controller.add(

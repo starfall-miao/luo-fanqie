@@ -1,18 +1,23 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/immersive/immersive_mode_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/date_utils.dart';
+import '../../../shared/widgets/app_ui.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/soft_card.dart';
 import '../../../shared/widgets/tomato_mark.dart';
 import '../../companion/luoluo_companion.dart';
 import '../../guard/views/app_whitelist_sheet.dart';
 import '../../companion/luoluo_mascot.dart';
 import '../../settings/providers/settings_controller.dart';
+import '../../weather/models/weather_snapshot.dart';
 import '../../weather/providers/weather_controller.dart';
 import '../../weather/views/weather_scene.dart';
 import '../../soundscape/soundscape_controller.dart';
@@ -21,7 +26,6 @@ import '../../stats/providers/stats_controller.dart';
 import '../../tasks/models/task.dart';
 import '../../timer/models/pomodoro_phase.dart';
 import '../../timer/providers/pomodoro_controller.dart';
-import '../../timer/theme/phase_style.dart';
 import 'widgets/timer_dial.dart';
 
 const _quotes = <String>[
@@ -102,6 +106,7 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
   PomodoroController? _timer;
   SoundscapeController? _soundscape;
   late final String _quote;
+  late final String _dateLabel;
   late int _lastCompletedInCycle;
   bool _completed = false;
   bool _finishing = false;
@@ -110,12 +115,15 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
   bool _graceActive = false;
   DateTime? _graceUntil;
   Timer? _graceTicker;
+  final ValueNotifier<int> _graceRemaining = ValueNotifier<int>(0);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _quote = _quotes[DateTime.now().millisecondsSinceEpoch % _quotes.length];
+    final now = DateTime.now();
+    _quote = _quotes[now.millisecondsSinceEpoch % _quotes.length];
+    _dateLabel = '${now.month}月${now.day}日 · 周${weekdayShort(now)}';
   }
 
   @override
@@ -223,13 +231,19 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
       _guardEnabled = false;
       _graceUntil = DateTime.now().add(const Duration(minutes: 3));
     });
+    _graceRemaining.value = 180;
     _graceTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       final until = _graceUntil;
-      if (!mounted || until == null || DateTime.now().isBefore(until)) {
-        setState(() {});
+      if (!mounted || until == null) {
         return;
       }
-      _endGracePause();
+      final remaining = until.difference(DateTime.now());
+      if (remaining.inMilliseconds <= 0) {
+        _endGracePause();
+        return;
+      }
+      final seconds = remaining.inSeconds.clamp(0, 180).toInt();
+      _graceRemaining.value = seconds;
     });
   }
 
@@ -237,6 +251,7 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
     _graceTicker?.cancel();
     _graceTicker = null;
     if (!mounted) return;
+    _graceRemaining.value = 0;
     setState(() {
       _graceActive = false;
       _graceUntil = null;
@@ -366,6 +381,8 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
                   for (final reason in reasons)
                     ActionChip(
                       label: Text(reason),
+                      shape: const StadiumBorder(),
+                      side: BorderSide.none,
                       onPressed: () => Navigator.of(sheetContext).pop(reason),
                     ),
                 ],
@@ -497,24 +514,14 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _graceTicker?.cancel();
     _timer?.removeListener(_handleTimer);
+    _graceRemaining.dispose();
     unawaited(_soundscape?.stop() ?? Future<void>.value());
     unawaited(_immersive.leave());
     super.dispose();
   }
 
-  String get _graceRemainingLabel {
-    final until = _graceUntil;
-    if (until == null) return '暂停中';
-    final seconds = until.difference(DateTime.now()).inSeconds.clamp(0, 180);
-    final minutes = seconds ~/ 60;
-    final rest = seconds % 60;
-    return '暂停中 ${minutes.toString().padLeft(2, '0')}:${rest.toString().padLeft(2, '0')}，落落会在结束后重新守护';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final timer = context.watch<PomodoroController>();
-    final task = timer.selectedTask;
     final strict = widget.strict;
     final companionOn = context.select<SettingsController, bool>(
       (controller) => controller.settings.companionEnabled,
@@ -530,13 +537,12 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: _SessionBackground(
-          phase: timer.phase,
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= 800;
                 final dialSize = math.min(
-                  wide ? 360.0 : 310.0,
+                  wide ? 340.0 : 310.0,
                   math.min(
                     constraints.maxWidth * (wide ? 0.38 : 0.82),
                     constraints.maxHeight * 0.55,
@@ -544,10 +550,10 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
                 );
                 return SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
-                    wide ? 42 : 20,
-                    wide ? 24 : 14,
-                    wide ? 42 : 20,
-                    26,
+                    wide ? 42 : 16,
+                    wide ? 24 : 12,
+                    wide ? 42 : 16,
+                    28,
                   ),
                   child: Center(
                     child: ConstrainedBox(
@@ -558,103 +564,25 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
                           _SessionTopBar(
                             strict: strict,
                             completed: _completed,
+                            dateLabel: _dateLabel,
                             onMinimize: _minimize,
                             onTools: _showTools,
                             onSounds: _showSounds,
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 16),
                           if (guardMissing)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  10,
-                                  8,
-                                  10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppPalette.apricot.withValues(
-                                    alpha: 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.shield_outlined,
-                                      size: 16,
-                                      color: AppPalette.tomato,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    const Expanded(
-                                      child: Text(
-                                        '开启「学霸守护」后，切到其他 App 时落落会弹出全屏提醒。',
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          height: 1.45,
-                                        ),
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: _openAccessibilitySettings,
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
-                                      ),
-                                      child: const Text('去开启'),
-                                    ),
-                                  ],
-                                ),
+                              child: _GuardWarningBanner(
+                                onOpenSettings: _openAccessibilitySettings,
                               ),
                             ),
                           if (_graceActive)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  10,
-                                  8,
-                                  10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppPalette.sage.withValues(
-                                    alpha: 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.pause_circle_outline_rounded,
-                                      size: 16,
-                                      color: AppPalette.sage,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _graceRemainingLabel,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          height: 1.45,
-                                        ),
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: _endGracePause,
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
-                                      ),
-                                      child: const Text('回到专注'),
-                                    ),
-                                  ],
-                                ),
+                              child: _GraceBanner(
+                                remaining: _graceRemaining,
+                                onResume: _endGracePause,
                               ),
                             ),
                           if (wide)
@@ -665,20 +593,19 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
                                   flex: 4,
                                   child: _SessionQuote(
                                     quote: _quote,
-                                    task: task,
                                     strict: strict,
                                     showMascot: companionOn,
                                     compact: false,
                                   ),
                                 ),
+                                const SizedBox(width: 18),
                                 Expanded(
                                   flex: 6,
                                   child: _SessionCenter(
-                                    timer: timer,
                                     completed: _completed,
                                     strict: strict,
+                                    wide: true,
                                     dialSize: dialSize,
-                                    onPause: timer.toggle,
                                     onFinish: () => _finish(emergency: strict),
                                     onGrace: _pauseForGrace,
                                     onMinimize: _minimize,
@@ -690,18 +617,16 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
                           else ...[
                             _SessionQuote(
                               quote: _quote,
-                              task: task,
                               strict: strict,
                               showMascot: companionOn,
                               compact: true,
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
                             _SessionCenter(
-                              timer: timer,
                               completed: _completed,
                               strict: strict,
+                              wide: false,
                               dialSize: dialSize,
-                              onPause: timer.toggle,
                               onFinish: () => _finish(emergency: strict),
                               onGrace: _pauseForGrace,
                               onMinimize: _minimize,
@@ -723,20 +648,20 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
 }
 
 class _SessionBackground extends StatelessWidget {
-  const _SessionBackground({required this.phase, required this.child});
+  const _SessionBackground({required this.child});
 
-  final PomodoroPhase phase;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final weather = context.watch<WeatherController>();
-    final snapshot = weather.snapshot;
-    if (weather.enabled && snapshot != null) {
+    final snapshot = context.select<WeatherController, WeatherSnapshot?>(
+      (controller) => controller.enabled ? controller.snapshot : null,
+    );
+    if (snapshot != null) {
       return Stack(
         fit: StackFit.expand,
         children: [
-          WeatherScene(snapshot: snapshot),
+          RepaintBoundary(child: WeatherScene(snapshot: snapshot)),
           DecoratedBox(
             decoration: BoxDecoration(
               color: Colors.black.withValues(
@@ -748,57 +673,241 @@ class _SessionBackground extends StatelessWidget {
         ],
       );
     }
+    final scheme = Theme.of(context).colorScheme;
+    final surfaces = context.surfaces;
     final dark = context.isDark;
-    final visuals = visualsFor(phase);
-    final baseTop = dark ? const Color(0xFF171014) : const Color(0xFFFFF5ED);
-    final baseBottom = dark ? const Color(0xFF24140F) : const Color(0xFFFFE6D7);
+    final phase = context.select<PomodoroController, PomodoroPhase>(
+      (timer) => timer.phase,
+    );
+    // 光晕颜色跟随主题色板与阶段切换，不再写死暖色。
+    final swatch = switch (phase) {
+      PomodoroPhase.focus => (scheme.primary, scheme.tertiary),
+      PomodoroPhase.shortBreak => (scheme.tertiary, scheme.primary),
+      PomodoroPhase.longBreak => (scheme.secondary, scheme.primary),
+    };
+    // 浅色用 primary/tertiaryContainer 叠出柔和主题渐变；深色与纯黑
+    // 直接沿用 AppSurfaceColors 的 canvas，保证纯黑模式仍是黑底。
+    final top = dark
+        ? surfaces.canvasTop
+        : Color.lerp(scheme.surface, scheme.primaryContainer, 0.28)!;
+    final bottom = dark
+        ? surfaces.canvasBottom
+        : Color.lerp(scheme.surface, scheme.tertiaryContainer, 0.32)!;
     return Stack(
       fit: StackFit.expand,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [baseTop, baseBottom],
+        RepaintBoundary(
+          child: CustomPaint(
+            isComplex: false,
+            willChange: false,
+            painter: _SessionBackdropPainter(
+              top: top,
+              bottom: bottom,
+              primary: swatch.$1,
+              secondary: swatch.$2,
+              dark: dark,
             ),
-          ),
-        ),
-        Positioned(
-          top: -160,
-          right: -100,
-          child: _glow(
-            visuals.gradient.first.withValues(alpha: dark ? 0.26 : 0.3),
-            440,
-          ),
-        ),
-        Positioned(
-          bottom: -180,
-          left: -120,
-          child: _glow(
-            visuals.gradient.last.withValues(alpha: dark ? 0.2 : 0.24),
-            420,
           ),
         ),
         child,
       ],
     );
   }
+}
 
-  Widget _glow(Color color, double size) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
-    ),
-  );
+/// 专注页背景：主题双色渐变 + 两团主题色光晕，合并为单层绘制并
+/// 由 [RepaintBoundary] 隔离，计时每秒刷新时不会带动背景重绘。
+class _SessionBackdropPainter extends CustomPainter {
+  const _SessionBackdropPainter({
+    required this.top,
+    required this.bottom,
+    required this.primary,
+    required this.secondary,
+    required this.dark,
+  });
+
+  final Color top;
+  final Color bottom;
+  final Color primary;
+  final Color secondary;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [top, bottom],
+        ).createShader(rect),
+    );
+
+    final primaryCenter = Offset(size.width * 0.9, -size.height * 0.05);
+    final primaryRadius = math.max(size.width, size.height) * 0.62;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            primary.withValues(alpha: dark ? 0.26 : 0.22),
+            primary.withValues(alpha: dark ? 0.08 : 0.06),
+            primary.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.45, 1],
+        ).createShader(
+          Rect.fromCircle(center: primaryCenter, radius: primaryRadius),
+        ),
+    );
+
+    final softCenter = Offset(-size.width * 0.06, size.height * 0.96);
+    final softRadius = size.width * 0.7;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            secondary.withValues(alpha: dark ? 0.16 : 0.10),
+            secondary.withValues(alpha: 0),
+          ],
+        ).createShader(
+          Rect.fromCircle(center: softCenter, radius: softRadius),
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SessionBackdropPainter oldDelegate) {
+    return oldDelegate.top != top ||
+        oldDelegate.bottom != bottom ||
+        oldDelegate.primary != primary ||
+        oldDelegate.secondary != secondary ||
+        oldDelegate.dark != dark;
+  }
+}
+
+/// 学霸守护提示条：主题色容器 + 胶囊按钮。
+class _GuardWarningBanner extends StatelessWidget {
+  const _GuardWarningBanner({required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = context.isDark;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: dark ? 0.36 : 0.62),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.shield_outlined,
+            size: 17,
+            color: scheme.onPrimaryContainer,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                '开启「学霸守护」后，切到其他 App 时落落会弹出全屏提醒。',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.45,
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onOpenSettings,
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onPrimaryContainer,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            child: const Text('去开启'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 暂停 3 分钟提示条：倒计时由 ValueNotifier 驱动，只重建这一行文案，
+/// 不再每秒 setState 整个沉浸页。
+class _GraceBanner extends StatelessWidget {
+  const _GraceBanner({required this.remaining, required this.onResume});
+
+  final ValueListenable<int> remaining;
+  final VoidCallback onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = context.isDark;
+    return ValueListenableBuilder<int>(
+      valueListenable: remaining,
+      builder: (context, seconds, _) {
+        final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+        final rest = (seconds % 60).toString().padLeft(2, '0');
+        return Container(
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          decoration: BoxDecoration(
+            color: scheme.tertiaryContainer.withValues(
+              alpha: dark ? 0.34 : 0.58,
+            ),
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.pause_circle_outline_rounded,
+                size: 17,
+                color: scheme.onTertiaryContainer,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    '暂停中 $minutes:$rest，落落会在结束后重新守护',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.45,
+                      color: scheme.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onResume,
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onTertiaryContainer,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: const Text('回到专注'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _SessionTopBar extends StatelessWidget {
   const _SessionTopBar({
     required this.strict,
     required this.completed,
+    required this.dateLabel,
     required this.onMinimize,
     required this.onTools,
     required this.onSounds,
@@ -806,6 +915,7 @@ class _SessionTopBar extends StatelessWidget {
 
   final bool strict;
   final bool completed;
+  final String dateLabel;
   final VoidCallback onMinimize;
   final VoidCallback onTools;
   final VoidCallback onSounds;
@@ -813,62 +923,83 @@ class _SessionTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
-    return Row(
-      children: [
-        if (!strict)
-          CircleIconButton(
-            icon: Icons.keyboard_arrow_down_rounded,
-            tooltip: '最小化，继续计时',
-            onPressed: onMinimize,
-          )
-        else
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            decoration: BoxDecoration(
-              color: AppPalette.tomato.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.shield_moon_outlined,
-                  size: 14,
-                  color: AppPalette.tomato,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  completed ? '本轮完成' : '学霸模式',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppPalette.tomato,
+    final scheme = Theme.of(context).colorScheme;
+    return RepaintBoundary(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: surfaces.card.withValues(alpha: context.isDark ? 0.78 : 0.86),
+          borderRadius: BorderRadius.circular(AppRadii.xl),
+        ),
+        child: Row(
+          children: [
+            if (!strict)
+              CircleIconButton(
+                icon: Icons.keyboard_arrow_down_rounded,
+                tooltip: '最小化，继续计时',
+                onPressed: onMinimize,
+              )
+            else
+              AppBadge(
+                label: completed ? '本轮完成' : '学霸模式',
+                icon: Icons.shield_moon_outlined,
+                color: scheme.primary,
+              ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const TomatoMark(size: 17),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '落·番茄',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                letterSpacing: 1.2,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: surfaces.muted,
+                              ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    dateLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.3,
+                      color: surfaces.faint,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        const Spacer(),
-        Text(
-          '落·番茄',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            letterSpacing: 1.6,
-            fontSize: 13,
-            color: surfaces.muted,
-          ),
+            const SizedBox(width: 8),
+            CircleIconButton(
+              icon: Icons.graphic_eq_rounded,
+              tooltip: '环境音',
+              onPressed: onSounds,
+            ),
+            const SizedBox(width: 8),
+            CircleIconButton(
+              icon: Icons.grid_view_rounded,
+              tooltip: '专注小工具',
+              onPressed: onTools,
+            ),
+          ],
         ),
-        const Spacer(),
-        CircleIconButton(
-          icon: Icons.graphic_eq_rounded,
-          tooltip: '环境音',
-          onPressed: onSounds,
-        ),
-        const SizedBox(width: 8),
-        CircleIconButton(
-          icon: Icons.grid_view_rounded,
-          tooltip: '专注小工具',
-          onPressed: onTools,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -876,14 +1007,12 @@ class _SessionTopBar extends StatelessWidget {
 class _SessionQuote extends StatelessWidget {
   const _SessionQuote({
     required this.quote,
-    required this.task,
     required this.strict,
     required this.showMascot,
     required this.compact,
   });
 
   final String quote;
-  final Task? task;
   final bool strict;
   final bool showMascot;
   final bool compact;
@@ -892,70 +1021,96 @@ class _SessionQuote extends StatelessWidget {
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
     final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showMascot)
-            LuoLuoCompanion(
-              message: quote,
-              mascotSize: compact ? 88 : 150,
-              compact: compact,
-              studying: true,
-            )
-          else
-            Text(
-              quote,
-              style: theme.textTheme.displaySmall?.copyWith(
-                fontSize: 26,
-                height: 1.5,
-                letterSpacing: 0.4,
-                color: context.onSurface,
-              ),
-            ),
-          const SizedBox(height: 14),
-          if (task != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: surfaces.card.withValues(alpha: 0.62),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: surfaces.border.withValues(alpha: 0.7),
+    return RepaintBoundary(
+      child: SoftCard(
+        radius: AppRadii.xl,
+        padding: EdgeInsets.fromLTRB(
+          compact ? 14 : 22,
+          compact ? 14 : 22,
+          compact ? 14 : 22,
+          compact ? 14 : 20,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showMascot)
+              LuoLuoCompanion(
+                message: quote,
+                mascotSize: compact ? 72 : 140,
+                compact: compact,
+                studying: true,
+              )
+            else
+              Text(
+                quote,
+                style: theme.textTheme.displaySmall?.copyWith(
+                  fontSize: compact ? 20 : 24,
+                  height: 1.5,
+                  letterSpacing: 0.2,
+                  color: context.onSurface,
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.local_florist_rounded,
-                    size: 15,
-                    color: AppPalette.tomato,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      task!.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: surfaces.muted),
-                    ),
-                  ),
-                ],
+            const SizedBox(height: 14),
+            const _TaskPill(),
+            if (strict) ...[
+              const SizedBox(height: 12),
+              Text(
+                '已开启学霸模式：本轮结束前不能暂停或最小化。离开应用时落落会全屏提醒，可点「结束守护」退出。',
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.6,
+                  color: surfaces.faint,
+                ),
               ),
-            ),
-          if (strict) ...[
-            const SizedBox(height: 12),
-            Text(
-              '已开启学霸模式：本轮结束前不能暂停或最小化。离开应用时落落会全屏提醒，可点「结束守护」退出。',
-              style: TextStyle(
-                fontSize: 10.5,
-                height: 1.6,
-                color: surfaces.faint,
-              ),
-            ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 任务胶囊：只订阅选中待办的标题，不跟随计时器每秒重建。
+class _TaskPill extends StatelessWidget {
+  const _TaskPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final title = context.select<PomodoroController, String?>(
+      (timer) => timer.selectedTask?.title,
+    );
+    if (title == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(
+          alpha: context.isDark ? 0.42 : 0.6,
+        ),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.local_florist_rounded,
+            size: 15,
+            color: scheme.onPrimaryContainer,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: scheme.onPrimaryContainer,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -964,22 +1119,59 @@ class _SessionQuote extends StatelessWidget {
 
 class _SessionCenter extends StatelessWidget {
   const _SessionCenter({
-    required this.timer,
     required this.completed,
     required this.strict,
+    required this.wide,
     required this.dialSize,
-    required this.onPause,
     required this.onFinish,
     required this.onMinimize,
     required this.onTools,
     required this.onGrace,
   });
 
-  final PomodoroController timer;
   final bool completed;
   final bool strict;
+  final bool wide;
   final double dialSize;
-  final VoidCallback onPause;
+  final VoidCallback onFinish;
+  final VoidCallback onMinimize;
+  final VoidCallback onTools;
+  final VoidCallback onGrace;
+
+  @override
+  Widget build(BuildContext context) {
+    return SoftCard(
+      radius: AppRadii.xl,
+      padding: wide
+          ? const EdgeInsets.fromLTRB(26, 24, 26, 22)
+          : const EdgeInsets.fromLTRB(14, 18, 14, 16),
+      child: completed
+          ? const _CompletedCelebration()
+          : _FocusStage(
+              strict: strict,
+              dialSize: dialSize,
+              onFinish: onFinish,
+              onMinimize: onMinimize,
+              onTools: onTools,
+              onGrace: onGrace,
+            ),
+    );
+  }
+}
+
+/// 专注舞台：只有表盘订阅计时器，按钮与提示保持独立。
+class _FocusStage extends StatelessWidget {
+  const _FocusStage({
+    required this.strict,
+    required this.dialSize,
+    required this.onFinish,
+    required this.onMinimize,
+    required this.onTools,
+    required this.onGrace,
+  });
+
+  final bool strict;
+  final double dialSize;
   final VoidCallback onFinish;
   final VoidCallback onMinimize;
   final VoidCallback onTools;
@@ -988,111 +1180,179 @@ class _SessionCenter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
-    final stats = context.watch<StatsController>();
-    if (completed) {
-      return Column(
-        children: [
-          if (context.select<SettingsController, bool>(
-            (controller) => controller.settings.companionEnabled,
-          ))
-            const LuoLuoMascot(size: 112, happy: true)
-          else
-            const TomatoMark(size: 82, withGlow: true),
-          const SizedBox(height: 10),
-          Text('番茄落袋啦，落落抱抱你！', style: Theme.of(context).textTheme.displaySmall),
-          const SizedBox(height: 7),
-          Text(
-            '今天已经收获 ${stats.todaySessions} 颗番茄 · ${stats.todayMinutes} 分钟',
-            style: TextStyle(fontSize: 12, color: surfaces.muted),
-          ),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: 210,
-            child: FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('回到番茄田'),
-            ),
-          ),
-        ],
-      );
-    }
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        TimerDial(
-          phase: timer.phase,
-          status: timer.status,
-          progress: timer.progress,
-          remainingLabel: timer.remainingLabel,
-          roundNumber: timer.roundNumber,
-          rounds: timer.roundsPerLongBreak,
-          completedInCycle: timer.completedInCycle,
-          taskTitle: timer.selectedTask?.title,
-          maxSize: dialSize,
-        ),
-        const SizedBox(height: 18),
+        _LiveTimerDial(maxSize: dialSize),
+        const SizedBox(height: 16),
         if (!strict)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircleIconButton(
-                icon: Icons.vertical_align_bottom_rounded,
-                tooltip: '最小化',
-                onPressed: onMinimize,
-              ),
-              const SizedBox(width: 18),
-              _PrimaryRoundButton(
-                icon: timer.isRunning
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-                onTap: onPause,
-              ),
-              const SizedBox(width: 18),
-              CircleIconButton(
-                icon: Icons.stop_rounded,
-                tooltip: '结束本轮',
-                onPressed: onFinish,
-              ),
-            ],
-          )
+          _PlaybackRow(onMinimize: onMinimize, onFinish: onFinish)
         else
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              OutlinedButton.icon(
-                onPressed: onTools,
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                icon: const Icon(Icons.grid_view_rounded, size: 15),
-                label: const Text('小工具'),
-              ),
-              TextButton.icon(
-                onPressed: onGrace,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                icon: const Icon(Icons.pause_circle_outline_rounded, size: 15),
-                label: const Text('暂停 3 分钟'),
-              ),
-              TextButton.icon(
-                onPressed: onFinish,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                icon: const Icon(Icons.lock_open_rounded, size: 15),
-                label: const Text('结束守护'),
-              ),
-            ],
+          _StrictActions(
+            onTools: onTools,
+            onGrace: onGrace,
+            onFinish: onFinish,
           ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Text(
           strict ? '保持专注，落落在门口守着' : '离开这个页面，计时也会继续',
-          style: TextStyle(fontSize: 10.5, color: surfaces.faint),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, height: 1.4, color: surfaces.faint),
+        ),
+      ],
+    );
+  }
+}
+
+/// 计时表盘是整页唯一跟随秒针重建的子树，并用 RepaintBoundary
+/// 把它每帧的重绘限制在表盘内部。
+class _LiveTimerDial extends StatelessWidget {
+  const _LiveTimerDial({required this.maxSize});
+
+  final double maxSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final timer = context.watch<PomodoroController>();
+    return RepaintBoundary(
+      child: TimerDial(
+        phase: timer.phase,
+        status: timer.status,
+        progress: timer.progress,
+        remainingLabel: timer.remainingLabel,
+        roundNumber: timer.roundNumber,
+        rounds: timer.roundsPerLongBreak,
+        completedInCycle: timer.completedInCycle,
+        taskTitle: timer.selectedTask?.title,
+        maxSize: maxSize,
+      ),
+    );
+  }
+}
+
+class _PlaybackRow extends StatelessWidget {
+  const _PlaybackRow({required this.onMinimize, required this.onFinish});
+
+  final VoidCallback onMinimize;
+  final VoidCallback onFinish;
+
+  @override
+  Widget build(BuildContext context) {
+    final running = context.select<PomodoroController, bool>(
+      (timer) => timer.isRunning,
+    );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        CircleIconButton(
+          icon: Icons.vertical_align_bottom_rounded,
+          tooltip: '最小化',
+          onPressed: onMinimize,
+        ),
+        const SizedBox(width: 16),
+        _PrimaryRoundButton(
+          icon: running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          onTap: () => context.read<PomodoroController>().toggle(),
+        ),
+        const SizedBox(width: 16),
+        CircleIconButton(
+          icon: Icons.stop_rounded,
+          tooltip: '结束本轮',
+          onPressed: onFinish,
+        ),
+      ],
+    );
+  }
+}
+
+class _StrictActions extends StatelessWidget {
+  const _StrictActions({
+    required this.onTools,
+    required this.onGrace,
+    required this.onFinish,
+  });
+
+  final VoidCallback onTools;
+  final VoidCallback onGrace;
+  final VoidCallback onFinish;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        OutlinedButton.icon(
+          onPressed: onTools,
+          style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          icon: const Icon(Icons.grid_view_rounded, size: 15),
+          label: const Text('小工具'),
+        ),
+        TextButton.icon(
+          onPressed: onGrace,
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+          ),
+          icon: const Icon(Icons.pause_circle_outline_rounded, size: 15),
+          label: const Text('暂停 3 分钟'),
+        ),
+        TextButton.icon(
+          onPressed: onFinish,
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+          ),
+          icon: const Icon(Icons.lock_open_rounded, size: 15),
+          label: const Text('结束守护'),
+        ),
+      ],
+    );
+  }
+}
+
+/// 完成庆祝：只在庆祝态订阅今日统计，平时不参与重建。
+class _CompletedCelebration extends StatelessWidget {
+  const _CompletedCelebration();
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    final theme = Theme.of(context);
+    final stats = context.watch<StatsController>();
+    final companionOn = context.select<SettingsController, bool>(
+      (controller) => controller.settings.companionEnabled,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (companionOn)
+          const LuoLuoMascot(size: 112, happy: true)
+        else
+          const TomatoMark(size: 82, withGlow: true),
+        const SizedBox(height: 12),
+        Text(
+          '番茄落袋啦，落落抱抱你！',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.displaySmall?.copyWith(fontSize: 22),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '今天已经收获 ${stats.todaySessions} 颗番茄 · ${stats.todayMinutes} 分钟',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12.5, height: 1.5, color: surfaces.muted),
+        ),
+        const SizedBox(height: 22),
+        SizedBox(
+          width: 220,
+          child: FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('回到番茄田'),
+          ),
         ),
       ],
     );
@@ -1108,31 +1368,45 @@ class _PrimaryRoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isPause = icon == Icons.pause_rounded;
     return Semantics(
       button: true,
-      label: icon == Icons.pause_rounded ? '暂停' : '继续',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 76,
-          height: 76,
+      label: isPause ? '暂停' : '继续',
+      child: Tooltip(
+        message: isPause ? '暂停' : '继续',
+        child: DecoratedBox(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
               colors: [
                 scheme.primary,
-                AppPalette.apricot.withValues(alpha: 0.95),
+                Color.lerp(scheme.primary, scheme.tertiary, 0.55)!,
               ],
             ),
             boxShadow: [
               BoxShadow(
-                color: scheme.primary.withValues(alpha: 0.3),
-                blurRadius: 26,
-                offset: const Offset(0, 12),
+                color: scheme.primary.withValues(alpha: 0.28),
+                blurRadius: 22,
+                offset: const Offset(0, 10),
               ),
             ],
           ),
-          child: Icon(icon, size: 36, color: Colors.white),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: 72,
+                height: 72,
+                child: Icon(icon, size: 34, color: scheme.onPrimary),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1161,16 +1435,7 @@ class _ToolRow extends StatelessWidget {
       trailing: onTap == null
           ? null
           : Icon(Icons.chevron_right_rounded, size: 17, color: surfaces.faint),
-      leading: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: context.primary.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        alignment: Alignment.center,
-        child: Icon(icon, size: 18, color: context.primary),
-      ),
+      leading: AppIconBox(icon: icon, size: 38, iconSize: 18, radius: 12),
       title: Text(title, style: const TextStyle(fontSize: 13.5)),
       subtitle: Text(
         subtitle,
@@ -1291,7 +1556,7 @@ class _SoundscapeSheet extends StatelessWidget {
                           color: sound.active == scene
                               ? scheme.primary.withValues(alpha: 0.12)
                               : surfaces.cardMuted.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(AppRadii.xl),
                           border: Border.all(
                             color: sound.active == scene
                                 ? scheme.primary.withValues(alpha: 0.45)
@@ -1381,7 +1646,16 @@ class _SoundscapeSheet extends StatelessWidget {
                 children: [
                   for (final custom in sound.customSounds)
                     InputChip(
-                      label: Text(custom.name),
+                      label: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 180),
+                        child: Text(
+                          custom.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      shape: const StadiumBorder(),
+                      side: BorderSide.none,
                       selected: sound.activeCustomId == custom.id,
                       onPressed: () => sound.toggleCustom(custom),
                       onDeleted: () => sound.removeCustom(custom),

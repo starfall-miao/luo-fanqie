@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/immersive/immersive_mode_service.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/app_ui.dart';
 import '../../settings/providers/settings_controller.dart';
 import '../services/app_whitelist_service.dart';
 
@@ -109,7 +110,15 @@ class _AppWhitelistSheetState extends State<_AppWhitelistSheet> {
               ),
               const SizedBox(height: 18),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const AppIconBox(
+                    icon: Icons.playlist_add_check_rounded,
+                    size: 38,
+                    iconSize: 19,
+                    radius: 12,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,6 +139,7 @@ class _AppWhitelistSheetState extends State<_AppWhitelistSheet> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: _selected.isEmpty
                         ? null
@@ -157,14 +167,26 @@ class _AppWhitelistSheetState extends State<_AppWhitelistSheet> {
                     final all = snapshot.data ?? const <InstalledApp>[];
                     if (all.isEmpty) {
                       return Center(
-                        child: Text(
-                          '没有读取到可启动应用。\n请确认系统权限或改用 WebDAV 版？',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.6,
-                            color: surfaces.muted,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const AppIconBox(
+                              icon: Icons.apps_outage_rounded,
+                              size: 46,
+                              iconSize: 22,
+                              radius: 15,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              '没有读取到可启动应用。\n请确认系统权限或改用 WebDAV 版？',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.6,
+                                color: surfaces.muted,
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     }
@@ -183,9 +205,21 @@ class _AppWhitelistSheetState extends State<_AppWhitelistSheet> {
                               .toList(growable: false);
                     if (visible.isEmpty) {
                       return Center(
-                        child: Text(
-                          '没有匹配的应用',
-                          style: TextStyle(color: surfaces.muted),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const AppIconBox(
+                              icon: Icons.search_off_rounded,
+                              size: 46,
+                              iconSize: 22,
+                              radius: 15,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              '没有匹配的应用',
+                              style: TextStyle(color: surfaces.muted),
+                            ),
+                          ],
                         ),
                       );
                     }
@@ -208,18 +242,15 @@ class _AppWhitelistSheetState extends State<_AppWhitelistSheet> {
                             padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
                             decoration: BoxDecoration(
                               color: AppPalette.sage.withValues(alpha: 0.09),
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(AppRadii.md),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  '学习应用建议',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppPalette.sage,
-                                  ),
+                                const AppBadge(
+                                  label: '学习应用建议',
+                                  color: AppPalette.sage,
+                                  icon: Icons.school_outlined,
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -343,11 +374,33 @@ class _WhitelistLauncherSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          Text('打开白名单应用', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 4),
-          Text(
-            '只允许这些应用在专注期间使用。',
-            style: TextStyle(fontSize: 11.5, color: surfaces.muted),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppIconBox(
+                icon: Icons.open_in_new_rounded,
+                size: 38,
+                iconSize: 19,
+                radius: 12,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '打开白名单应用',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '只允许这些应用在专注期间使用。',
+                      style: TextStyle(fontSize: 11.5, color: surfaces.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           if (apps.isEmpty)

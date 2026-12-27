@@ -1,7 +1,8 @@
 import 'package:fake_async/fake_async.dart';
-import 'package:flutter/material.dart' show ThemeMode;
+import 'package:flutter/material.dart' show Brightness, Color, ThemeMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luo_fanqie_app/core/notifications/timer_notification_service.dart';
+import 'package:luo_fanqie_app/core/theme/app_theme.dart';
 import 'package:luo_fanqie_app/core/utils/date_utils.dart';
 import 'package:luo_fanqie_app/core/storage/key_value_storage.dart';
 import 'package:luo_fanqie_app/features/settings/models/app_settings.dart';
@@ -267,6 +268,53 @@ void main() {
       final storage = MemoryStorage({'luo_fanqie.settings.v1': '{bad json'});
       final controller = SettingsController(storage);
       expect(controller.settings.focusMinutes, 25);
+    });
+
+    test('新版外观选项（种子色 / 纯黑 / 悬浮导航）可持久化', () {
+      final storage = MemoryStorage();
+      final controller = SettingsController(storage);
+      expect(controller.settings.colorSeed, AppColorSeed.tomato);
+      expect(controller.settings.pureBlack, isFalse);
+      expect(controller.settings.floatingNav, isTrue);
+      expect(controller.settings.backgroundPattern, BackgroundPattern.none);
+
+      controller.setColorSeed(AppColorSeed.ocean);
+      controller.setPureBlack(true);
+      controller.setFloatingNav(false);
+      controller.setBackgroundPattern(BackgroundPattern.contours);
+
+      final restored = SettingsController(storage);
+      expect(restored.settings.colorSeed, AppColorSeed.ocean);
+      expect(restored.settings.pureBlack, isTrue);
+      expect(restored.settings.floatingNav, isFalse);
+      expect(restored.settings.backgroundPattern, BackgroundPattern.contours);
+    });
+
+    test('未知种子色回退番茄，旧设置缺少新字段时使用默认值', () {
+      const legacy = AppSettings(themeMode: AppThemeMode.dark);
+      final decoded = AppSettings.fromJson(<String, dynamic>{
+        ...legacy.toJson(),
+        'colorSeed': 'not-a-seed',
+      }..remove('pureBlack')..remove('floatingNav'));
+      expect(decoded.colorSeed, AppColorSeed.tomato);
+      expect(decoded.pureBlack, isFalse);
+      expect(decoded.floatingNav, isTrue);
+      expect(decoded.themeMode, AppThemeMode.dark);
+    });
+
+    test('八套种子色都能生成可用的浅色与深色主题', () {
+      for (final seed in AppColorSeed.values) {
+        final light = AppTheme.lightTheme(seed: seed);
+        final dark = AppTheme.darkTheme(seed: seed, pureBlack: true);
+        expect(light.colorScheme.brightness, Brightness.light);
+        expect(dark.colorScheme.brightness, Brightness.dark);
+        expect(dark.colorScheme.surface, const Color(0xFF000000));
+        expect(
+          light.extension<AppSurfaceColors>()?.accent,
+          seed.primary,
+        );
+        expect(light.extension<AppSurfaceColors>()?.card, isNotNull);
+      }
     });
   });
 

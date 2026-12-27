@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/decor/background_pattern.dart';
 
 /// 外观模式，与 Flutter 的 ThemeMode 解耦，便于持久化。
@@ -41,7 +42,10 @@ class AppSettings {
     this.strictExitMonth = '',
     this.strictExitUsed = 0,
     this.themeMode = AppThemeMode.system,
-    this.backgroundPattern = BackgroundPattern.dots,
+    this.colorSeed = AppColorSeed.tomato,
+    this.pureBlack = false,
+    this.floatingNav = true,
+    this.backgroundPattern = BackgroundPattern.none,
     this.glassEffects = false,
     this.companionEnabled = true,
     this.whitelistPackages = const <String>[],
@@ -78,6 +82,15 @@ class AppSettings {
   final int strictExitUsed;
 
   final AppThemeMode themeMode;
+
+  /// 种子色：决定整套 Material 3 色板（番茄 / 落日 / 森林 …）。
+  final AppColorSeed colorSeed;
+
+  /// 纯黑模式：仅深色下生效，OLED 屏幕更省电。
+  final bool pureBlack;
+
+  /// 移动端悬浮胶囊导航；关闭后回退为停靠底栏。
+  final bool floatingNav;
 
   /// 全局背景装饰纹理，纯矢量绘制，不增加安装包体积。
   final BackgroundPattern backgroundPattern;
@@ -172,9 +185,15 @@ class AppSettings {
         (mode) => mode.name == json['themeMode'],
         orElse: () => AppThemeMode.system,
       ),
+      colorSeed: AppColorSeed.values.firstWhere(
+        (seed) => seed.name == json['colorSeed'],
+        orElse: () => AppColorSeed.tomato,
+      ),
+      pureBlack: json['pureBlack'] as bool? ?? false,
+      floatingNav: json['floatingNav'] as bool? ?? true,
       backgroundPattern: BackgroundPattern.values.firstWhere(
         (pattern) => pattern.name == json['backgroundPattern'],
-        orElse: () => BackgroundPattern.dots,
+        orElse: () => BackgroundPattern.none,
       ),
       autoLockEnabled: json['autoLockEnabled'] as bool? ?? false,
       autoLockHour: _clamp(
@@ -255,6 +274,9 @@ class AppSettings {
     'targetAppPackage': targetAppPackage,
     'targetAppLabel': targetAppLabel,
     'themeMode': themeMode.name,
+    'colorSeed': colorSeed.name,
+    'pureBlack': pureBlack,
+    'floatingNav': floatingNav,
     'backgroundPattern': backgroundPattern.name,
     'primaryMode': primaryMode.name,
   };
@@ -290,6 +312,9 @@ class AppSettings {
     String? targetAppPackage,
     String? targetAppLabel,
     AppThemeMode? themeMode,
+    AppColorSeed? colorSeed,
+    bool? pureBlack,
+    bool? floatingNav,
     BackgroundPattern? backgroundPattern,
     PrimaryMode? primaryMode,
   }) {
@@ -326,6 +351,9 @@ class AppSettings {
       targetAppPackage: targetAppPackage ?? this.targetAppPackage,
       targetAppLabel: targetAppLabel ?? this.targetAppLabel,
       themeMode: themeMode ?? this.themeMode,
+      colorSeed: colorSeed ?? this.colorSeed,
+      pureBlack: pureBlack ?? this.pureBlack,
+      floatingNav: floatingNav ?? this.floatingNav,
       backgroundPattern: backgroundPattern ?? this.backgroundPattern,
       primaryMode: primaryMode ?? this.primaryMode,
     );

@@ -154,6 +154,74 @@ void main() {
       debugDisableShadows = true;
     }
   }, skip: !_runGoldens);
+
+  testWidgets('生成设置页与外观截图', (tester) async {
+    debugDisableShadows = false;
+    try {
+      await _prepare(tester);
+      await _pumpApp(tester, _seedStorage());
+      await tester.tap(find.byIcon(Icons.person_outline_rounded));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(HomeShell),
+        matchesGoldenFile('goldens/09-settings.png'),
+      );
+
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, -560),
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(HomeShell),
+        matchesGoldenFile('goldens/12-appearance.png'),
+      );
+    } finally {
+      debugDisableShadows = true;
+    }
+  }, skip: !_runGoldens);
+
+  testWidgets('生成计时页截图', (tester) async {
+    debugDisableShadows = false;
+    try {
+      await _prepare(tester);
+      await _pumpApp(tester, _seedStorage());
+      await tester.tap(find.text('计时').first);
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/10-focus.png'),
+      );
+    } finally {
+      debugDisableShadows = true;
+    }
+  }, skip: !_runGoldens);
+
+  testWidgets(
+    '生成海湾纯黑宽屏截图',
+    (tester) async {
+      debugDisableShadows = false;
+      try {
+        await _prepare(tester, logicalSize: const Size(1280, 800));
+        await _pumpApp(
+          tester,
+          _seedStorage(
+            themeMode: AppThemeMode.dark,
+            colorSeed: AppColorSeed.ocean,
+            pureBlack: true,
+          ),
+        );
+        await expectLater(
+          find.byType(HomeShell),
+          matchesGoldenFile('goldens/13-wide-ocean-dark.png'),
+        );
+      } finally {
+        debugDisableShadows = true;
+      }
+    },
+    skip: !_runGoldens,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }
 
 Future<void> _prepare(
@@ -178,7 +246,11 @@ Future<void> _pumpApp(WidgetTester tester, MemoryStorage storage) async {
   await tester.pumpAndSettle();
 }
 
-MemoryStorage _seedStorage({AppThemeMode themeMode = AppThemeMode.light}) {
+MemoryStorage _seedStorage({
+  AppThemeMode themeMode = AppThemeMode.light,
+  AppColorSeed colorSeed = AppColorSeed.tomato,
+  bool pureBlack = false,
+}) {
   final now = DateTime.now();
   final today = startOfDay(now);
   final tasks = <Task>[
@@ -292,7 +364,11 @@ MemoryStorage _seedStorage({AppThemeMode themeMode = AppThemeMode.light}) {
     }
   }
 
-  final settings = AppSettings(themeMode: themeMode);
+  final settings = AppSettings(
+    themeMode: themeMode,
+    colorSeed: colorSeed,
+    pureBlack: pureBlack,
+  );
   final timer = <String, dynamic>{
     'version': 1,
     'phase': 'focus',

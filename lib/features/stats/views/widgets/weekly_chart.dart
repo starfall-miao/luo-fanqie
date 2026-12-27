@@ -109,7 +109,7 @@ class WeeklyFocusChart extends StatelessWidget {
                 barTouchData: BarTouchData(
                   enabled: true,
                   touchTooltipData: BarTouchTooltipData(
-                    getTooltipColor: (_) => const Color(0xFF2B1C19),
+                    getTooltipColor: (_) => scheme.inverseSurface,
                     tooltipBorderRadius: BorderRadius.circular(10),
                     tooltipPadding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -119,8 +119,8 @@ class WeeklyFocusChart extends StatelessWidget {
                       final day = days[group.x];
                       return BarTooltipItem(
                         '${day.minutes} 分钟',
-                        const TextStyle(
-                          color: Color(0xFFFFF8F1),
+                        TextStyle(
+                          color: scheme.onInverseSurface,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -141,9 +141,8 @@ class WeeklyFocusChart extends StatelessWidget {
                             begin: Alignment.bottomCenter,
                             end: Alignment.topCenter,
                             colors: [
-                              scheme.primary.withValues(alpha: 0.62),
+                              scheme.primary.withValues(alpha: 0.55),
                               scheme.primary,
-                              AppPalette.apricot,
                             ],
                           ),
                           backDrawRodData: BackgroundBarChartRodData(

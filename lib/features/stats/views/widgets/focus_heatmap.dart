@@ -148,7 +148,7 @@ class FocusHeatmap extends StatelessWidget {
                         color: i == 0
                             ? surfaces.track.withValues(alpha: 0.55)
                             : Theme.of(context).colorScheme.primary.withValues(
-                                alpha: const [0.22, 0.42, 0.65, 0.9][i],
+                                alpha: const [0.22, 0.40, 0.62, 0.90][i],
                               ),
                       ),
                     ),

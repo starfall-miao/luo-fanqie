@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_utils.dart';
+import '../../../shared/widgets/app_ui.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/soft_card.dart';
 import '../../timer/providers/pomodoro_controller.dart';
@@ -12,6 +13,24 @@ import '../providers/task_controller.dart';
 import 'widgets/task_editor_sheet.dart';
 
 enum _TaskFilter { all, pending, completed }
+
+Color _priorityColor(TaskPriority priority) => switch (priority) {
+  TaskPriority.high => AppPalette.tomato,
+  TaskPriority.medium => AppPalette.apricot,
+  TaskPriority.low => AppPalette.sage,
+};
+
+Color _kindColor(TaskKind kind) => switch (kind) {
+  TaskKind.pomodoro => AppPalette.tomato,
+  TaskKind.goal => AppPalette.apricot,
+  TaskKind.habit => AppPalette.sage,
+};
+
+IconData _kindIcon(TaskKind kind) => switch (kind) {
+  TaskKind.pomodoro => Icons.timer_outlined,
+  TaskKind.goal => Icons.flag_outlined,
+  TaskKind.habit => Icons.eco_outlined,
+};
 
 class TasksPage extends StatefulWidget {
   const TasksPage({super.key, this.onStartFocus});
@@ -23,9 +42,18 @@ class TasksPage extends StatefulWidget {
 }
 
 class _TasksPageState extends State<TasksPage> {
+  final TextEditingController _searchController = TextEditingController();
+  final Set<String> _selectedIds = <String>{};
   _TaskFilter _filter = _TaskFilter.all;
   bool _selectionMode = false;
-  final Set<String> _selectedIds = <String>{};
+  bool _searching = false;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _exitSelection() {
     setState(() {
@@ -54,6 +82,24 @@ class _TasksPageState extends State<TasksPage> {
     setState(() {
       _selectedIds.addAll(visible.map((task) => task.id));
     });
+  }
+
+  void _toggleSearch() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      if (_searching) {
+        _searching = false;
+        _query = '';
+        _searchController.clear();
+      } else {
+        _searching = true;
+      }
+    });
+  }
+
+  void _clearQuery() {
+    _searchController.clear();
+    setState(() => _query = '');
   }
 
   void _completeSelected(TaskController controller) {
@@ -104,6 +150,27 @@ class _TasksPageState extends State<TasksPage> {
       );
   }
 
+  Widget _buildTile(
+    BuildContext context,
+    Task task,
+    String? selectedTaskId,
+  ) {
+    return _TaskTile(
+      task: task,
+      selected: task.id == selectedTaskId,
+      selectionMode: _selectionMode,
+      selectedForSelection: _selectedIds.contains(task.id),
+      onTap: _selectionMode
+          ? () => _toggleSelected(task.id)
+          : () => showTaskEditor(context, task: task),
+      onLongPress: () => _enterSelection(task.id),
+      onToggleSelection: () => _toggleSelected(task.id),
+      onStart: widget.onStartFocus == null || _selectionMode
+          ? null
+          : () => widget.onStartFocus!(task),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<TaskController>();
@@ -111,11 +178,23 @@ class _TasksPageState extends State<TasksPage> {
       (timer) => timer.selectedTaskId,
     );
     final tasks = controller.sorted;
-    final visible = switch (_filter) {
+    final completedCount = tasks.length - controller.pendingCount;
+    final filtered = switch (_filter) {
       _TaskFilter.all => tasks,
       _TaskFilter.pending => tasks.where((task) => !task.done).toList(),
       _TaskFilter.completed => tasks.where((task) => task.done).toList(),
     };
+    final query = _query.trim().toLowerCase();
+    final visible = query.isEmpty
+        ? filtered
+        : filtered
+              .where(
+                (task) =>
+                    task.title.toLowerCase().contains(query) ||
+                    task.tag.toLowerCase().contains(query) ||
+                    task.notes.toLowerCase().contains(query),
+              )
+              .toList();
 
     return SafeArea(
       bottom: false,
@@ -134,7 +213,7 @@ class _TasksPageState extends State<TasksPage> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (tasks.isNotEmpty)
+                      if (tasks.isNotEmpty || _selectionMode)
                         CircleIconButton(
                           icon: _selectionMode
                               ? Icons.close_rounded
@@ -167,43 +246,99 @@ class _TasksPageState extends State<TasksPage> {
                     onSelectAll: () => _selectAll(visible),
                     onComplete: () => _completeSelected(controller),
                     onDelete: () => _deleteSelected(controller),
-                    onCancel: _exitSelection,
                   ),
                 ],
-                const SizedBox(height: 20),
-                _SummaryCard(controller: controller),
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    _FilterPill(
-                      label: '全部',
-                      count: tasks.length,
-                      selected: _filter == _TaskFilter.all,
-                      onTap: () => setState(() => _filter = _TaskFilter.all),
+                    Expanded(
+                      child: AppMetricTile(
+                        label: '进行中',
+                        value: '${controller.pendingCount}',
+                        unit: '项',
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    _FilterPill(
-                      label: '待办',
-                      count: controller.pendingCount,
-                      selected: _filter == _TaskFilter.pending,
-                      onTap: () =>
-                          setState(() => _filter = _TaskFilter.pending),
+                    Expanded(
+                      child: AppMetricTile(
+                        label: '预计番茄',
+                        value: '${controller.pendingEstimatedPomodoros}',
+                        unit: '颗',
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    _FilterPill(
-                      label: '完成',
-                      count: tasks.length - controller.pendingCount,
-                      selected: _filter == _TaskFilter.completed,
-                      onTap: () =>
-                          setState(() => _filter = _TaskFilter.completed),
+                    Expanded(
+                      child: AppMetricTile(
+                        label: '今日完成',
+                        value: '${controller.completedTodayCount}',
+                        unit: '项',
+                      ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppSegmented<_TaskFilter>(
+                        segments: [
+                          AppSegment(
+                            value: _TaskFilter.all,
+                            label: '全部 ${tasks.length}',
+                          ),
+                          AppSegment(
+                            value: _TaskFilter.pending,
+                            label: '待办 ${controller.pendingCount}',
+                          ),
+                          AppSegment(
+                            value: _TaskFilter.completed,
+                            label: '完成 $completedCount',
+                          ),
+                        ],
+                        selected: _filter,
+                        onChanged: (value) => setState(() => _filter = value),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CircleIconButton(
+                      icon: _searching
+                          ? Icons.close_rounded
+                          : Icons.search_rounded,
+                      tooltip: _searching ? '收起搜索' : '搜索待办',
+                      size: 40,
+                      onPressed: _toggleSearch,
+                    ),
+                  ],
+                ),
+                if (_searching) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _searchController,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      hintText: '搜索标题、标签或备注',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清除搜索',
+                              onPressed: _clearQuery,
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                            ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 LayoutBuilder(
                   builder: (context, constraints) {
                     if (visible.isEmpty) {
-                      return _EmptyTasks(filter: _filter);
+                      return _EmptyTasks(
+                        filter: _filter,
+                        searching: query.isNotEmpty,
+                        onClearSearch: _clearQuery,
+                      );
                     }
                     final wide = constraints.maxWidth >= 760;
                     if (wide) {
@@ -215,24 +350,10 @@ class _TasksPageState extends State<TasksPage> {
                           for (final task in visible)
                             SizedBox(
                               width: width,
-                              child: _TaskTile(
-                                task: task,
-                                selected: task.id == selectedTaskId,
-                                selectionMode: _selectionMode,
-                                selectedForSelection: _selectedIds.contains(
-                                  task.id,
-                                ),
-                                onTap: _selectionMode
-                                    ? () => _toggleSelected(task.id)
-                                    : () => showTaskEditor(context, task: task),
-                                onLongPress: () => _enterSelection(task.id),
-                                onToggleSelection: () =>
-                                    _toggleSelected(task.id),
-                                onStart:
-                                    widget.onStartFocus == null ||
-                                        _selectionMode
-                                    ? null
-                                    : () => widget.onStartFocus!(task),
+                              child: _buildTile(
+                                context,
+                                task,
+                                selectedTaskId,
                               ),
                             ),
                         ],
@@ -241,25 +362,7 @@ class _TasksPageState extends State<TasksPage> {
                     return Column(
                       children: [
                         for (var i = 0; i < visible.length; i += 1) ...[
-                          _TaskTile(
-                            task: visible[i],
-                            selected: visible[i].id == selectedTaskId,
-                            selectionMode: _selectionMode,
-                            selectedForSelection: _selectedIds.contains(
-                              visible[i].id,
-                            ),
-                            onTap: _selectionMode
-                                ? () => _toggleSelected(visible[i].id)
-                                : () =>
-                                      showTaskEditor(context, task: visible[i]),
-                            onLongPress: () => _enterSelection(visible[i].id),
-                            onToggleSelection: () =>
-                                _toggleSelected(visible[i].id),
-                            onStart:
-                                widget.onStartFocus == null || _selectionMode
-                                ? null
-                                : () => widget.onStartFocus!(visible[i]),
-                          ),
+                          _buildTile(context, visible[i], selectedTaskId),
                           if (i != visible.length - 1)
                             const SizedBox(height: 10),
                         ],
@@ -276,131 +379,84 @@ class _TasksPageState extends State<TasksPage> {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.controller});
-
-  final TaskController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    return SoftCard(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      radius: 16,
-      child: Row(
-        children: [
-          _SummaryItem(
-            value: '${controller.pendingCount}',
-            label: '进行中',
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          _Divider(color: surfaces.border),
-          _SummaryItem(
-            value: '${controller.pendingEstimatedPomodoros}',
-            label: '预计番茄',
-            color: AppPalette.apricot,
-          ),
-          _Divider(color: surfaces.border),
-          _SummaryItem(
-            value: '${controller.completedTodayCount}',
-            label: '今日完成',
-            color: AppPalette.sage,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SummaryItem extends StatelessWidget {
-  const _SummaryItem({
-    required this.value,
-    required this.label,
-    required this.color,
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.selectedCount,
+    required this.totalCount,
+    required this.onSelectAll,
+    required this.onComplete,
+    required this.onDelete,
   });
 
-  final String value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              height: 1.1,
-              fontWeight: FontWeight.w700,
-              color: color,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            style: TextStyle(fontSize: 10.5, color: context.surfaces.muted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(width: 1, height: 30, color: color.withValues(alpha: 0.7));
-  }
-}
-
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
+  final int selectedCount;
+  final int totalCount;
+  final VoidCallback onSelectAll;
+  final VoidCallback onComplete;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final surfaces = context.surfaces;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: context.isDark ? 0.22 : 0.11)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected
-                ? scheme.primary.withValues(alpha: 0.35)
-                : surfaces.border.withValues(alpha: 0.8),
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(12, 7, 6, 7),
+      radius: AppRadii.lg,
+      child: Row(
+        children: [
+          AppIconBox(
+            icon: Icons.checklist_rounded,
+            size: 30,
+            iconSize: 16,
+            radius: 10,
+            color: scheme.primary,
           ),
-        ),
-        child: Text(
-          '$label $count',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? scheme.primary : surfaces.muted,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              selectedCount == 0 ? '选择待办' : '已选 $selectedCount 个',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: context.onSurface,
+              ),
+            ),
           ),
-        ),
+          TextButton(
+            onPressed:
+                totalCount == 0 || selectedCount == totalCount
+                ? null
+                : onSelectAll,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            child: const Text('全选'),
+          ),
+          IconButton(
+            tooltip: '标记完成',
+            onPressed: selectedCount == 0 ? null : onComplete,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.check_circle_outline_rounded,
+              size: 19,
+              color: selectedCount == 0
+                  ? context.surfaces.faint
+                  : AppPalette.sage,
+            ),
+          ),
+          IconButton(
+            tooltip: '删除选中',
+            onPressed: selectedCount == 0 ? null : onDelete,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 19,
+              color: selectedCount == 0 ? context.surfaces.faint : scheme.error,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -427,12 +483,6 @@ class _TaskTile extends StatelessWidget {
   final VoidCallback onToggleSelection;
   final VoidCallback? onStart;
 
-  Color _priorityColor(BuildContext context) => switch (task.priority) {
-    TaskPriority.high => AppPalette.tomato,
-    TaskPriority.medium => AppPalette.apricot,
-    TaskPriority.low => AppPalette.sage,
-  };
-
   void _toggleDone(BuildContext context) {
     HapticFeedback.lightImpact();
     context.read<TaskController>().toggleDone(task.id);
@@ -442,13 +492,30 @@ class _TaskTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
     final scheme = Theme.of(context).colorScheme;
-    final overdue = task.isOverdue();
+    final now = DateTime.now();
+    final overdue = task.isOverdue(now: now);
+    final priorityColor = _priorityColor(task.priority);
+    final String progressHead;
+    final String progressLabel;
+    final double progress;
+    if (task.hasTarget) {
+      progressHead = task.isHabit
+          ? '${task.scheduleLabel()} · ${task.periodLabel(now)}'
+          : '目标进度';
+      progressLabel = task.progressLabel(now);
+      progress = task.progressRatio(now);
+    } else {
+      progressHead = '番茄进度';
+      progressLabel = '${task.completedPomodoros} / ${task.estimatedPomodoros} 颗';
+      progress = task.estimatedProgress;
+    }
+    final progressDone = progress >= 1;
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 220),
       opacity: task.done ? 0.72 : 1,
       child: SoftCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        radius: 16,
+        padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+        radius: AppRadii.lg,
         onTap: onTap,
         onLongPress: onLongPress,
         child: Row(
@@ -462,10 +529,10 @@ class _TaskTile extends StatelessWidget {
                       onTap: onToggleSelection,
                     )
                   : task.isHabit
-                  ? _HabitMark(done: task.progressRatio(DateTime.now()) >= 1)
+                  ? _HabitMark(done: task.done || progressDone)
                   : _TaskCheckbox(
                       done: task.done,
-                      priorityColor: _priorityColor(context),
+                      priorityColor: priorityColor,
                       onTap: () => _toggleDone(context),
                     ),
             ),
@@ -507,17 +574,6 @@ class _TaskTile extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (task.priority == TaskPriority.high && !task.done) ...[
-                        const SizedBox(width: 6),
-                        Tooltip(
-                          message: '高优先级',
-                          child: Icon(
-                            Icons.flag_rounded,
-                            size: 14,
-                            color: _priorityColor(context),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                   if (task.notes.trim().isNotEmpty) ...[
@@ -539,9 +595,20 @@ class _TaskTile extends StatelessWidget {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _TypeBadge(kind: task.kind),
+                      AppBadge(
+                        label: '${task.priority.label}优先',
+                        color: priorityColor,
+                      ),
+                      AppBadge(
+                        label: task.kind.shortLabel,
+                        color: _kindColor(task.kind),
+                        icon: _kindIcon(task.kind),
+                      ),
                       if (task.tag.trim().isNotEmpty)
-                        TagChip(label: task.tag, small: true),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 150),
+                          child: TagChip(label: task.tag, small: true),
+                        ),
                       if (overdue)
                         _MetaBadge(
                           label: '逾期',
@@ -563,141 +630,72 @@ class _TaskTile extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (task.hasTarget) ...[
-                    const SizedBox(height: 9),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            task.isHabit
-                                ? '${task.scheduleLabel()} · ${task.periodLabel(DateTime.now())}'
-                                : '目标进度',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: surfaces.faint,
+                  const SizedBox(height: 9),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final maxWidth = constraints.maxWidth;
+                      return Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 8,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxWidth),
+                            child: Text(
+                              progressHead,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: surfaces.faint,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          task.progressLabel(DateTime.now()),
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: task.progressRatio(DateTime.now()) >= 1
-                                ? AppPalette.sage
-                                : surfaces.muted,
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxWidth),
+                            child: Text(
+                              progressLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: progressDone
+                                    ? AppPalette.sage
+                                    : surfaces.muted,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    SoftProgressBar(
-                      value: task.progressRatio(DateTime.now()),
-                      height: 5,
-                      color: task.progressRatio(DateTime.now()) >= 1
-                          ? AppPalette.sage
-                          : null,
-                    ),
-                  ] else ...[
-                    const SizedBox(height: 7),
-                    Text(
-                      task.completedPomodoros == 0
-                          ? '还没有开始'
-                          : '已收获 ${task.completedPomodoros} 颗番茄',
-                      style: TextStyle(fontSize: 10.5, color: surfaces.faint),
-                    ),
-                  ],
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 5),
+                  SoftProgressBar(
+                    value: progress,
+                    height: 5,
+                    color: progressDone ? AppPalette.sage : null,
+                  ),
                 ],
               ),
             ),
             if (!task.done && onStart != null && !selectionMode) ...[
               const SizedBox(width: 8),
-              _StartFocusButton(onTap: onStart!),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: CircleIconButton(
+                  icon: Icons.play_arrow_rounded,
+                  tooltip: '开始专注这颗任务',
+                  filled: true,
+                  size: 36,
+                  onPressed: onStart,
+                ),
+              ),
             ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _SelectionBar extends StatelessWidget {
-  const _SelectionBar({
-    required this.selectedCount,
-    required this.totalCount,
-    required this.onSelectAll,
-    required this.onComplete,
-    required this.onDelete,
-    required this.onCancel,
-  });
-
-  final int selectedCount;
-  final int totalCount;
-  final VoidCallback onSelectAll;
-  final VoidCallback onComplete;
-  final VoidCallback onDelete;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final surfaces = context.surfaces;
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-      radius: 18,
-      child: Row(
-        children: [
-          Icon(Icons.checklist_rounded, size: 18, color: scheme.primary),
-          const SizedBox(width: 7),
-          Text(
-            selectedCount == 0 ? '选择待办' : '已选 $selectedCount 个',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: context.onSurface,
-            ),
-          ),
-          const Spacer(),
-          TextButton(
-            onPressed: selectedCount == totalCount && totalCount > 0
-                ? null
-                : onSelectAll,
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            child: const Text('全选'),
-          ),
-          IconButton(
-            onPressed: selectedCount == 0 ? null : onComplete,
-            tooltip: '标记完成',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(
-              Icons.check_circle_outline_rounded,
-              size: 19,
-              color: selectedCount == 0 ? surfaces.faint : AppPalette.sage,
-            ),
-          ),
-          IconButton(
-            onPressed: selectedCount == 0 ? null : onDelete,
-            tooltip: '删除选中',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              size: 19,
-              color: selectedCount == 0 ? surfaces.faint : scheme.error,
-            ),
-          ),
-          IconButton(
-            onPressed: onCancel,
-            tooltip: '退出多选',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close_rounded, size: 19, color: surfaces.muted),
-          ),
-        ],
       ),
     );
   }
@@ -745,47 +743,6 @@ class _SelectionMark extends StatelessWidget {
   }
 }
 
-class _StartFocusButton extends StatelessWidget {
-  const _StartFocusButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: '开始专注这颗任务',
-      child: Material(
-        color: scheme.primary.withValues(alpha: context.isDark ? 0.2 : 0.1),
-        borderRadius: BorderRadius.circular(13),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.play_arrow_rounded, size: 17, color: scheme.primary),
-                const SizedBox(height: 2),
-                Text(
-                  '开始',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    height: 1.1,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _HabitMark extends StatelessWidget {
   const _HabitMark({required this.done});
 
@@ -809,37 +766,6 @@ class _HabitMark extends StatelessWidget {
         Icons.eco_rounded,
         size: 14,
         color: done ? Colors.white : AppPalette.sage,
-      ),
-    );
-  }
-}
-
-class _TypeBadge extends StatelessWidget {
-  const _TypeBadge({required this.kind});
-
-  final TaskKind kind;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = switch (kind) {
-      TaskKind.pomodoro => AppPalette.tomato,
-      TaskKind.goal => AppPalette.apricot,
-      TaskKind.habit => AppPalette.sage,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: context.isDark ? 0.2 : 0.1),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        kind.shortLabel,
-        style: TextStyle(
-          fontSize: 9.5,
-          height: 1.2,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
       ),
     );
   }
@@ -915,19 +841,45 @@ class _MetaBadge extends StatelessWidget {
 }
 
 class _EmptyTasks extends StatelessWidget {
-  const _EmptyTasks({required this.filter});
+  const _EmptyTasks({
+    required this.filter,
+    required this.searching,
+    required this.onClearSearch,
+  });
 
   final _TaskFilter filter;
+  final bool searching;
+  final VoidCallback onClearSearch;
 
   @override
   Widget build(BuildContext context) {
+    if (searching) {
+      return SoftCard(
+        radius: AppRadii.lg,
+        padding: EdgeInsets.zero,
+        child: EmptyState(
+          title: '没有找到匹配的待办',
+          message: '换个关键词试试，或者清除搜索看看全部待办。',
+          icon: Icon(
+            Icons.search_off_rounded,
+            size: 40,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          action: OutlinedButton.icon(
+            onPressed: onClearSearch,
+            icon: const Icon(Icons.close_rounded, size: 18),
+            label: const Text('清除搜索'),
+          ),
+        ),
+      );
+    }
     final (title, message) = switch (filter) {
       _TaskFilter.all => ('番茄田还是空的', '种下第一颗任务，让它和一个番茄一起长大。'),
       _TaskFilter.pending => ('待办都完成啦', '给自己倒杯水，或者再种下一颗新的种子。'),
       _TaskFilter.completed => ('还没有完成的任务', '完成的番茄会安静地躺在这里，等你回来看看。'),
     };
     return SoftCard(
-      radius: 18,
+      radius: AppRadii.lg,
       padding: EdgeInsets.zero,
       child: EmptyState(
         title: title,

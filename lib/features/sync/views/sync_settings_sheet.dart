@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_utils.dart';
+import '../../../shared/widgets/app_ui.dart';
 import '../../../shared/widgets/common.dart';
 import '../models/sync_config.dart';
 import '../providers/sync_controller.dart';
@@ -190,19 +191,11 @@ class _SyncSettingsSheetState extends State<_SyncSettingsSheet> {
             const SizedBox(height: 18),
             Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.dns_rounded,
-                    color: scheme.primary,
-                    size: 21,
-                  ),
+                const AppIconBox(
+                  icon: Icons.dns_rounded,
+                  size: 40,
+                  iconSize: 21,
+                  radius: 13,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -238,7 +231,7 @@ class _SyncSettingsSheetState extends State<_SyncSettingsSheet> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: surfaces.cardMuted.withValues(alpha: 0.65),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadii.md),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -261,23 +254,19 @@ class _SyncSettingsSheetState extends State<_SyncSettingsSheet> {
             const SizedBox(height: 16),
             const _FieldLabel('服务器类型'),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
+            AppSegmented<SyncServerType>(
+              segments: [
                 for (final type in _types)
-                  _TypePill(
-                    type: type,
-                    selected: _type == type,
-                    onTap: () => setState(() {
-                      _type = type;
-                      if (type == SyncServerType.ftp &&
-                          _portController.text == '21') {
-                        _portController.text = '21';
-                      }
-                    }),
-                  ),
+                  AppSegment<SyncServerType>(value: type, label: type.label),
               ],
+              selected: _type,
+              onChanged: (type) => setState(() {
+                _type = type;
+                if (type == SyncServerType.ftp &&
+                    _portController.text == '21') {
+                  _portController.text = '21';
+                }
+              }),
             ),
             const SizedBox(height: 8),
             Text(
@@ -320,7 +309,7 @@ class _SyncSettingsSheetState extends State<_SyncSettingsSheet> {
                       ),
                       decoration: BoxDecoration(
                         color: surfaces.cardMuted.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(AppRadii.md),
                       ),
                       child: Row(
                         children: [
@@ -392,42 +381,16 @@ class _SyncSettingsSheetState extends State<_SyncSettingsSheet> {
               ],
             ),
             const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-              decoration: BoxDecoration(
-                color: surfaces.cardMuted.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          '自动同步',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '本地任务或专注记录变化后，自动写入这个服务器。',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: surfaces.faint,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch(
-                    value: _autoSync,
-                    onChanged: (value) => setState(() => _autoSync = value),
-                  ),
-                ],
-              ),
+            AppGroup(
+              children: [
+                AppSwitchRow(
+                  icon: Icons.autorenew_rounded,
+                  title: '自动同步',
+                  subtitle: '本地任务或专注记录变化后，自动写入这个服务器。',
+                  value: _autoSync,
+                  onChanged: (value) => setState(() => _autoSync = value),
+                ),
+              ],
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
@@ -436,7 +399,7 @@ class _SyncSettingsSheetState extends State<_SyncSettingsSheet> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: scheme.error.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
                 child: Text(
                   _error!,
@@ -499,50 +462,6 @@ class _FieldLabel extends StatelessWidget {
         fontWeight: FontWeight.w600,
         letterSpacing: 0.3,
         color: context.surfaces.muted,
-      ),
-    );
-  }
-}
-
-class _TypePill extends StatelessWidget {
-  const _TypePill({
-    required this.type,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final SyncServerType type;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final surfaces = context.surfaces;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: 0.12)
-              : surfaces.cardMuted.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: selected
-                ? scheme.primary.withValues(alpha: 0.35)
-                : Colors.transparent,
-          ),
-        ),
-        child: Text(
-          type.label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? scheme.primary : surfaces.muted,
-          ),
-        ),
       ),
     );
   }
