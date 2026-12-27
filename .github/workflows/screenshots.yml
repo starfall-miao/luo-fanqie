@@ -1,0 +1,63 @@
+name: UI Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/flclash-ui-v3]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: Generate UI screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.9'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # 不跑全部 golden，只重新生成截图，供文档与视觉验收使用。
+      - name: Regenerate screenshots
+        run: |
+          flutter test test/screenshots_test.dart --update-goldens \
+            --dart-define=RUN_GOLDENS=true
+
+      - name: Collect screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          cp test/goldens/*.png screenshots/
+          cp test/goldens/01-today.png docs/screenshots/01-today.png
+          cp test/goldens/02-growth.png docs/screenshots/02-growth.png
+          cp test/goldens/03-guard.png docs/screenshots/03-guard.png
+          cp test/goldens/04-data.png docs/screenshots/04-data.png
+          cp test/goldens/05-today-dark.png docs/screenshots/05-today-dark.png
+          cp test/goldens/06-stats-full.png docs/screenshots/06-stats-full.png
+          cp test/goldens/07-task-editor.png docs/screenshots/07-task-editor.png
+          cp test/goldens/08-wide-dashboard.png docs/screenshots/08-wide-dashboard.png
+          cp test/goldens/11-session.png docs/screenshots/11-session.png
+          cp test/goldens/01-today.png docs/preview/today.png
+          cp test/goldens/02-growth.png docs/preview/growth.png
+          cp test/goldens/03-guard.png docs/preview/guard.png
+          cp test/goldens/04-data.png docs/preview/stats.png
+          ls -lh screenshots docs/screenshots
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: luo-fanqie-ui-screenshots
+          path: |
+            screenshots/
+            docs/screenshots/
+            docs/preview/
+            test/goldens/
+          retention-days: 30

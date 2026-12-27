@@ -14,9 +14,9 @@ import 'package:flutter/material.dart';
 /// 八套可选种子色。每套都给出浅色主色与深色主色，
 /// 其余角色由 Material 3 的 seed 算法推导。
 enum AppColorSeed {
-  tomato('番茄', Color(0xFFD94A2B), Color(0xFFFF9075)),
-  sunset('落日', Color(0xFFC96A12), Color(0xFFFFB35C)),
-  forest('森林', Color(0xFF1E8A5E), Color(0xFF6FD3A6)),
+  tomato('番茄', Color(0xFFC63F22), Color(0xFFFF9075)),
+  sunset('落日', Color(0xFFA9560C), Color(0xFFFFB35C)),
+  forest('森林', Color(0xFF177A52), Color(0xFF6FD3A6)),
   ocean('海湾', Color(0xFF256BD1), Color(0xFF84B8FF)),
   violet('紫藤', Color(0xFF6D4FD8), Color(0xFFBBA5FF)),
   sakura('樱粉', Color(0xFFC63F73), Color(0xFFFF9CBE)),
@@ -152,10 +152,12 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
     final cardMuted = dark
         ? scheme.surfaceContainerHigh
         : scheme.surfaceContainerHigh;
-    final canvasTop = pureBlack ? const Color(0xFF000000) : scheme.surface;
+    final canvasTop = pureBlack
+        ? const Color(0xFF000000)
+        : Color.lerp(scheme.surface, scheme.primary, dark ? 0.035 : 0.025)!;
     final canvasBottom = dark
         ? (pureBlack ? const Color(0xFF000000) : scheme.surfaceContainerLowest)
-        : Color.lerp(scheme.surface, scheme.primary, 0.035)!;
+        : Color.lerp(scheme.surface, scheme.primary, 0.085)!;
     return AppSurfaceColors(
       canvasTop: canvasTop,
       canvasBottom: canvasBottom,
