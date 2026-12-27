@@ -134,6 +134,48 @@ class GrowthController extends ChangeNotifier {
     _commit();
   }
 
+  /// 某个习惯是否已在“今天”（按控制器时钟）打卡。
+  ///
+  /// 与 [GrowthItem.checkedToday] 不同，这里使用注入的时钟，
+  /// 保证控制器逻辑与页面展示在测试/跨时区场景下保持一致。
+  bool isHabitCheckedToday(String id) {
+    for (final item in _items) {
+      if (item.id == id) return item.isHabit && item.checkedOn(_now());
+    }
+    return false;
+  }
+
+  /// 撤销今天的习惯打卡，回退 [checkInHabit] 同一次打卡带来的
+  /// 连续天数、累计次数与进度；幂等，非习惯或今天未打卡时不做改动。
+  void uncheckHabitToday(String id) {
+    final index = _items.indexWhere((value) => value.id == id);
+    if (index < 0) return;
+    final item = _items[index];
+    if (!item.isHabit) return;
+    final now = _now();
+    final today = dateKey(now);
+    if (item.lastCheckInDate != today) return;
+    final yesterday = dateKey(addDays(now, -1));
+    // 打卡时只有“上次打卡是昨天”才会让连续天数 +1，
+    // 撤销时按同一规则回退；更早的历史无法用单字段还原。
+    final continuedFromYesterday = item.streak > 1;
+    _items = [
+      for (final value in _items)
+        if (value.id == id)
+          value.copyWith(
+            streak: continuedFromYesterday ? value.streak - 1 : 0,
+            totalCheckIns: value.totalCheckIns > 0
+                ? value.totalCheckIns - 1
+                : 0,
+            lastCheckInDate: continuedFromYesterday ? yesterday : '',
+            progress: value.progress > 1 ? value.progress - 1 : 0.0,
+          )
+        else
+          value,
+    ];
+    _commit();
+  }
+
   void addProgress(String id, double amount) {
     _items = [
       for (final value in _items)

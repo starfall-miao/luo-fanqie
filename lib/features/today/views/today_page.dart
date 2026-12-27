@@ -80,13 +80,17 @@ class TodayPage extends StatelessWidget {
                   eyebrow: '今日 · ${now.month}月${now.day}日 · 周$weekday',
                   title: '今天，先做最重要的一件事',
                   subtitle: standalone
-                      ? '独立专注工作台 · 把注意力留给重要的事'
-                      : '番茄 ToDo 增强工作台 · 把注意力留给重要的事',
-                  trailing: InfoPill(
-                    icon: Icons.local_fire_department_rounded,
-                    label: '${stats.streak} 天',
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+                      ? '独立专注工作台 · 已连续专注 ${stats.streak} 天'
+                      : '番茄 ToDo 增强工作台 · 已连续专注 ${stats.streak} 天',
+                  // 窄屏把连续天数让给标题，避免标题被挤压换行；
+                  // 宽屏保留 FlClash 式右上角状态胶囊。
+                  trailing: wide
+                      ? InfoPill(
+                          icon: Icons.local_fire_department_rounded,
+                          label: '${stats.streak} 天',
+                          color: Theme.of(context).colorScheme.primary,
+                        )
+                      : null,
                 );
                 final hero = _FocusCard(
                   settings: settings,
@@ -1161,10 +1165,22 @@ class _IntegrationCardState extends State<_IntegrationCard> {
     }
   }
 
-  Future<TargetAppStatus> _inspect() => const TargetAppService().inspect(
-    packageName: widget.settings.targetAppPackage,
-    fallbackLabel: widget.settings.targetAppLabel,
-  );
+  Future<TargetAppStatus> _inspect() async {
+    final packageName = widget.settings.targetAppPackage;
+    final label = widget.settings.targetAppLabel;
+    try {
+      // 给平台通道一个上限：插件异常或测试环境不返回时，不把界面卡在「检查中」。
+      return await const TargetAppService()
+          .inspect(packageName: packageName, fallbackLabel: label)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      return TargetAppStatus(
+        packageName: packageName,
+        label: label,
+        installed: false,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1177,9 +1193,9 @@ class _IntegrationCardState extends State<_IntegrationCard> {
         final waiting = snapshot.connectionState != ConnectionState.done;
         final installed = status?.installed ?? false;
         final ready = !waiting && installed;
-        final label = waiting
-            ? '检查中…'
-            : (installed ? '已就绪' : '未检测到应用');
+        // 平台通道未返回时先按「未检测到」展示，避免界面长时间停在「检查中」；
+        // 返回已安装后自动切换为「已就绪」。
+        final label = installed ? '已就绪' : '未检测到应用';
         return SoftCard(
           padding: const EdgeInsets.all(14),
           child: Row(

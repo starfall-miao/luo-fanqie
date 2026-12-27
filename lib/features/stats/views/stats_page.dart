@@ -6,10 +6,10 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_utils.dart';
+import '../../../shared/widgets/app_ui.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/progress_ring.dart';
 import '../../../shared/widgets/soft_card.dart';
-import '../../../shared/widgets/tomato_mark.dart';
 import '../../settings/providers/settings_controller.dart';
 import '../../stats/models/focus_session.dart';
 import '../../stats/models/interruption_event.dart';
@@ -45,13 +45,14 @@ class _StatsPageState extends State<StatsPage> {
     final stats = context.watch<StatsController>();
     final settings = context.watch<SettingsController>().settings;
     final now = DateTime.now();
-    final week = stats.currentWeek();
-    final weekMinutes = week.fold<int>(0, (sum, day) => sum + day.minutes);
+    final weekMinutes = stats.currentWeek().fold<int>(
+      0,
+      (sum, day) => sum + day.minutes,
+    );
     final last7 = stats.lastNDays(7);
     final heatmapDays = stats.heatmap(weeks: 12);
-    final goalProgress = settings.dailyGoalMinutes == 0
-        ? 0.0
-        : stats.todayMinutes / settings.dailyGoalMinutes;
+    final goal = settings.dailyGoalMinutes;
+    final goalProgress = goal <= 0 ? 0.0 : stats.todayMinutes / goal;
 
     final header = PageHeader(
       eyebrow: '数据',
@@ -62,85 +63,53 @@ class _StatsPageState extends State<StatsPage> {
         label: '${now.month}月',
       ),
     );
-    final rangeTabs = _RangeTabs(
+    final rangeTabs = AppSegmented<_StatsRange>(
+      segments: const [
+        AppSegment<_StatsRange>(value: _StatsRange.day, label: '日'),
+        AppSegment<_StatsRange>(value: _StatsRange.week, label: '周'),
+        AppSegment<_StatsRange>(value: _StatsRange.month, label: '月'),
+        AppSegment<_StatsRange>(value: _StatsRange.year, label: '年'),
+      ],
       selected: _range,
       onChanged: (range) => setState(() => _range = range),
     );
-    final periodTable = _PeriodTable(stats: stats, range: _range, now: now);
-    final interruptionCard = _InterruptionCard(
-      stats: stats,
-      range: _range,
-      now: now,
-    );
-    final appUsageCard = _AppUsageCard(range: _range, now: now);
     final hero = _TodayHero(
       minutes: stats.todayMinutes,
       sessions: stats.todaySessions,
       streak: stats.streak,
-      goal: settings.dailyGoalMinutes,
+      goal: goal,
       progress: goalProgress,
+      now: now,
     );
     final strip = _StatStrip(
       streak: stats.streak,
       weekSessions: stats.weekSessions,
       totalMinutes: stats.totalMinutes,
     );
-    final chartCard = SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 17, 18, 12),
-      radius: 18,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle(
-            title: '近 7 天',
-            subtitle: '每天专注的分钟数',
-            trailing: Text(
-              '共 $weekMinutes 分钟',
-              style: TextStyle(fontSize: 11, color: context.surfaces.muted),
-            ),
-          ),
-          const SizedBox(height: 6),
-          WeeklyFocusChart(days: last7),
-        ],
-      ),
+    final chartCard = _Section(
+      title: '近 7 天',
+      subtitle: '每天专注的分钟数',
+      icon: Icons.bar_chart_rounded,
+      trailing: _SectionTrailing('共 $weekMinutes 分钟'),
+      padding: const EdgeInsets.fromLTRB(10, 14, 14, 8),
+      child: WeeklyFocusChart(days: last7),
     );
-    final heatmapCard = SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
-      radius: 18,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle(
-            title: '专注热力',
-            subtitle: '最近 12 周 · 每格是一天',
-            trailing: Text(
-              '连续 ${stats.streak} 天',
-              style: TextStyle(fontSize: 11, color: context.surfaces.muted),
-            ),
-          ),
-          const SizedBox(height: 16),
-          FocusHeatmap(days: heatmapDays),
-        ],
-      ),
+    final heatmapCard = _Section(
+      title: '专注热力',
+      subtitle: '最近 12 周 · 每格是一天',
+      icon: Icons.grid_view_rounded,
+      trailing: _SectionTrailing('连续 ${stats.streak} 天'),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      child: FocusHeatmap(days: heatmapDays),
     );
+    final periodTable = _PeriodTable(stats: stats, range: _range, now: now);
     final recent = _RecentSessions(sessions: stats.recent(limit: 5));
-    final quote = Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.eco_rounded, size: 13, color: context.surfaces.faint),
-          const SizedBox(width: 5),
-          Text(
-            '种下的时间，终会发芽。',
-            style: TextStyle(
-              fontSize: 11,
-              letterSpacing: 0.4,
-              color: context.surfaces.faint,
-            ),
-          ),
-        ],
-      ),
+    final interruptionCard = _InterruptionCard(
+      stats: stats,
+      range: _range,
+      now: now,
     );
+    final appUsageCard = _AppUsageCard(range: _range, now: now);
 
     return SafeArea(
       bottom: false,
@@ -152,31 +121,66 @@ class _StatsPageState extends State<StatsPage> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= 760;
-                if (!wide) {
+                final tabs = Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: wide ? 420 : double.infinity,
+                    ),
+                    child: rangeTabs,
+                  ),
+                );
+                if (wide) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       header,
+                      const SizedBox(height: 14),
+                      tabs,
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 6,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                hero,
+                                const SizedBox(height: 12),
+                                strip,
+                                const SizedBox(height: 16),
+                                chartCard,
+                                const SizedBox(height: 16),
+                                heatmapCard,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                periodTable,
+                                const SizedBox(height: 16),
+                                recent,
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 16),
-                      rangeTabs,
-                      const SizedBox(height: 14),
-                      periodTable,
-                      const SizedBox(height: 14),
-                      hero,
-                      const SizedBox(height: 12),
-                      strip,
-                      const SizedBox(height: 14),
-                      chartCard,
-                      const SizedBox(height: 14),
-                      heatmapCard,
-                      const SizedBox(height: 14),
-                      recent,
-                      const SizedBox(height: 14),
-                      interruptionCard,
-                      const SizedBox(height: 14),
-                      appUsageCard,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 5, child: interruptionCard),
+                          const SizedBox(width: 18),
+                          Expanded(flex: 6, child: appUsageCard),
+                        ],
+                      ),
                       const SizedBox(height: 18),
-                      quote,
+                      const _FooterQuote(),
                     ],
                   );
                 }
@@ -184,45 +188,26 @@ class _StatsPageState extends State<StatsPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     header,
+                    const SizedBox(height: 14),
+                    tabs,
+                    const SizedBox(height: 14),
+                    hero,
+                    const SizedBox(height: 12),
+                    strip,
                     const SizedBox(height: 16),
-                    rangeTabs,
-                    const SizedBox(height: 14),
+                    chartCard,
+                    const SizedBox(height: 16),
                     periodTable,
-                    const SizedBox(height: 18),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 5,
-                          child: Column(
-                            children: [
-                              hero,
-                              const SizedBox(height: 12),
-                              strip,
-                              const SizedBox(height: 14),
-                              heatmapCard,
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          flex: 6,
-                          child: Column(
-                            children: [
-                              chartCard,
-                              const SizedBox(height: 14),
-                              recent,
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
+                    heatmapCard,
+                    const SizedBox(height: 16),
+                    recent,
+                    const SizedBox(height: 16),
                     interruptionCard,
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     appUsageCard,
                     const SizedBox(height: 18),
-                    quote,
+                    const _FooterQuote(),
                   ],
                 );
               },
@@ -234,55 +219,62 @@ class _StatsPageState extends State<StatsPage> {
   }
 }
 
-class _RangeTabs extends StatelessWidget {
-  const _RangeTabs({required this.selected, required this.onChanged});
+/// 「卡片外的分区标题 + SoftCard 内容」的统一封装。
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.trailing,
+    this.padding = const EdgeInsets.all(14),
+    required this.child,
+  });
 
-  final _StatsRange selected;
-  final ValueChanged<_StatsRange> onChanged;
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: surfaces.cardMuted.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: surfaces.border.withValues(alpha: 0.6)),
-      ),
-      child: Row(
-        children: [
-          for (final range in _StatsRange.values)
-            Expanded(
-              child: GestureDetector(
-                onTap: () => onChanged(range),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  decoration: BoxDecoration(
-                    color: selected == range
-                        ? scheme.primary
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    range.label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: selected == range
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: selected == range
-                          ? scheme.onPrimary
-                          : surfaces.muted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSectionHeader(
+          title: title,
+          subtitle: subtitle,
+          icon: icon,
+          trailing: trailing,
+        ),
+        SoftCard(padding: padding, child: child),
+      ],
+    );
+  }
+}
+
+/// 分区标题右侧的小号主题色信息。
+class _SectionTrailing extends StatelessWidget {
+  const _SectionTrailing(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 140),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.end,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.primary,
+        ),
       ),
     );
   }
@@ -400,6 +392,33 @@ class _PeriodTable extends StatelessWidget {
     final rows = _rows();
     final totalSessions = rows.fold<int>(0, (sum, row) => sum + row.sessions);
     final totalMinutes = rows.fold<int>(0, (sum, row) => sum + row.minutes);
+    final allEmpty = rows.every((row) => row.minutes == 0);
+
+    final header = AppSectionHeader(
+      title: _title,
+      subtitle: _subtitle,
+      icon: Icons.stacked_line_chart_rounded,
+      trailing: _SectionTrailing('$totalSessions 颗 · $totalMinutes 分钟'),
+    );
+
+    if (allEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          header,
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: EmptyState(
+              icon: Icon(Icons.insights_rounded, size: 38, color: scheme.primary),
+              title: '这个周期还没有专注记录',
+              message: '去专注页种下第一颗番茄，这里就会长出曲线。',
+            ),
+          ),
+        ],
+      );
+    }
+
     final maxMinutes = rows.fold<int>(
       0,
       (max, row) => math.max(max, row.minutes),
@@ -408,26 +427,14 @@ class _PeriodTable extends StatelessWidget {
         ? 60.0
         : (maxMinutes * 1.25 / 30).ceil() * 30.0;
     final labelStep = rows.length <= 6 ? 1 : (rows.length / 5).ceil();
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-      radius: 18,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle(
-            title: _title,
-            subtitle: '$_subtitle · 折线',
-            trailing: Text(
-              '$totalSessions 颗 · $totalMinutes 分钟',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: context.primary,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        header,
+        SoftCard(
+          padding: const EdgeInsets.fromLTRB(8, 16, 16, 10),
+          child: SizedBox(
             height: 188,
             child: LineChart(
               LineChartData(
@@ -506,14 +513,14 @@ class _PeriodTable extends StatelessWidget {
                 lineTouchData: LineTouchData(
                   enabled: true,
                   touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => const Color(0xFF2B1C19),
+                    getTooltipColor: (_) => scheme.inverseSurface,
                     tooltipBorderRadius: BorderRadius.circular(10),
                     getTooltipItems: (spots) => [
                       for (final spot in spots)
                         LineTooltipItem(
                           '${rows[spot.x.toInt()].label} · ${spot.y.toInt()} 分钟',
-                          const TextStyle(
-                            color: Color(0xFFFFF8F1),
+                          TextStyle(
+                            color: scheme.onInverseSurface,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
                           ),
@@ -561,18 +568,8 @@ class _PeriodTable extends StatelessWidget {
               curve: Curves.easeOutCubic,
             ),
           ),
-          if (rows.every((row) => row.minutes == 0))
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Center(
-                child: Text(
-                  '这个周期还没有专注记录。',
-                  style: TextStyle(fontSize: 11, color: surfaces.faint),
-                ),
-              ),
-            ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -606,7 +603,7 @@ class _InterruptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
     final (start, end) = _bounds;
     final events = stats.interruptionsBetween(start, end);
     final grouped = <String, List<InterruptionEvent>>{};
@@ -615,55 +612,110 @@ class _InterruptionCard extends StatelessWidget {
     }
     final entries = grouped.entries.toList()
       ..sort((a, b) => b.value.length.compareTo(a.value.length));
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      radius: 18,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSectionHeader(
+          title: '打断原因',
+          subtitle: '${range.label}统计 · 共 ${events.length} 次',
+          icon: Icons.pause_circle_outline_rounded,
+        ),
+        if (entries.isEmpty)
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: EmptyState(
+              icon: Icon(
+                Icons.self_improvement_rounded,
+                size: 38,
+                color: scheme.primary,
+              ),
+              title: '这段时间没有被主动打断',
+              message: '保持专注的节奏，落落为你骄傲。',
+            ),
+          )
+        else
+          AppGroup(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            children: [
+              for (final entry in entries)
+                _ReasonRow(
+                  reason: entry.key,
+                  count: entry.value.length,
+                  total: events.length,
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _ReasonRow extends StatelessWidget {
+  const _ReasonRow({
+    required this.reason,
+    required this.count,
+    required this.total,
+  });
+
+  final String reason;
+  final int count;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
+    final ratio = total <= 0 ? 0.0 : count / total;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Row(
         children: [
-          SectionTitle(
-            title: '打断原因',
-            subtitle: '${range.label}统计 · 共 ${events.length} 次',
-            trailing: Icon(
-              Icons.pause_circle_outline_rounded,
-              size: 18,
-              color: surfaces.muted,
+          AppIconBox(
+            icon: Icons.pause_circle_outline_rounded,
+            size: 34,
+            iconSize: 17,
+            radius: 11,
+            color: scheme.tertiary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        reason,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$count 次',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: surfaces.muted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SoftProgressBar(
+                  value: ratio,
+                  height: 5,
+                  color: scheme.tertiary,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          if (entries.isEmpty)
-            Text(
-              '这段时间没有被主动打断，落落为你骄傲。',
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: surfaces.faint,
-              ),
-            )
-          else
-            for (final entry in entries) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      entry.key,
-                      style: TextStyle(fontSize: 12, color: context.onSurface),
-                    ),
-                  ),
-                  Text(
-                    '${entry.value.length} 次',
-                    style: TextStyle(fontSize: 11, color: surfaces.muted),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              SoftProgressBar(
-                value: entry.value.length / events.length,
-                height: 5,
-                color: AppPalette.apricot,
-              ),
-              const SizedBox(height: 10),
-            ],
         ],
       ),
     );
@@ -741,154 +793,193 @@ class _AppUsageCardState extends State<_AppUsageCard> {
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
     final scheme = Theme.of(context).colorScheme;
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      radius: 18,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle(
-            title: '应用使用',
-            subtitle: _service.supported
-                ? 'Android 系统使用情况 · ${widget.range.label}'
-                : '仅 Android 支持',
-            trailing: _service.supported
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_hasAccess == true)
-                        TextButton(
-                          onPressed: () {
-                            final (start, end) = _bounds;
-                            showAppUsageDetails(
-                              context,
-                              start: start,
-                              end: end,
-                              label: widget.range.label,
-                            );
-                          },
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                          ),
-                          child: const Text('全部应用'),
-                        ),
-                      IconButton(
-                        onPressed: _loadingAccess ? null : _loadAccess,
-                        tooltip: '刷新使用情况',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          Icons.refresh_rounded,
-                          size: 18,
-                          color: surfaces.muted,
-                        ),
-                      ),
-                    ],
-                  )
-                : null,
+    final supported = _service.supported;
+    final Widget body;
+    if (!supported) {
+      body = SoftCard(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: EmptyState(
+          icon: Icon(
+            Icons.phone_android_rounded,
+            size: 38,
+            color: scheme.primary,
           ),
-          const SizedBox(height: 10),
-          if (!_service.supported)
-            Text(
-              'iOS、桌面与 Web 不提供跨应用使用统计。',
-              style: TextStyle(fontSize: 11.5, color: surfaces.faint),
-            )
-          else if (_loadingAccess)
-            Text(
-              '正在检查使用情况访问…',
-              style: TextStyle(fontSize: 11.5, color: surfaces.faint),
-            )
-          else if (_hasAccess != true)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          title: '仅 Android 支持',
+          message: 'iOS、桌面与 Web 不提供跨应用使用统计。',
+        ),
+      );
+    } else if (_loadingAccess) {
+      body = SoftCard(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          '正在检查使用情况访问…',
+          style: TextStyle(fontSize: 12, color: surfaces.muted),
+        ),
+      );
+    } else if (_hasAccess != true) {
+      body = SoftCard(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: EmptyState(
+          icon: Icon(
+            Icons.verified_user_outlined,
+            size: 38,
+            color: scheme.primary,
+          ),
+          title: '需要「使用情况访问」权限',
+          message:
+              '需要你在系统设置中授予「使用情况访问」权限，才能统计专注之外打开了哪些 App。应用不会读取屏幕内容。',
+          action: OutlinedButton.icon(
+            onPressed: () async {
+              await _service.openAccessSettings();
+              if (mounted) await _loadAccess();
+            },
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: const Text('去系统设置'),
+          ),
+        ),
+      );
+    } else {
+      body = FutureBuilder<List<AppUsageEntry>>(
+        future: _query,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return SoftCard(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                '正在读取使用情况…',
+                style: TextStyle(fontSize: 12, color: surfaces.muted),
+              ),
+            );
+          }
+          final entries = (snapshot.data ?? const <AppUsageEntry>[])
+              .take(5)
+              .toList();
+          if (entries.isEmpty) {
+            return SoftCard(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: EmptyState(
+                icon: Icon(
+                  Icons.apps_outage_rounded,
+                  size: 38,
+                  color: scheme.primary,
+                ),
+                title: '这个周期还没有应用使用记录',
+                message: 'Android 的使用情况通常需要间隔一段时间才会汇总。',
+              ),
+            );
+          }
+          final maxMinutes = entries.first.minutes;
+          return SoftCard(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+            child: Column(
               children: [
-                Text(
-                  '需要你在系统设置中授予「使用情况访问」权限，才能统计专注之外打开了哪些 App。应用不会读取屏幕内容。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.55,
-                    color: surfaces.muted,
+                for (var i = 0; i < entries.length; i += 1) ...[
+                  _AppUsageRow(
+                    entry: entries[i],
+                    ratio: maxMinutes <= 0
+                        ? 0.0
+                        : entries[i].minutes / maxMinutes,
                   ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await _service.openAccessSettings();
-                    if (mounted) await _loadAccess();
-                  },
-                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: const Text('开启使用情况访问'),
-                ),
+                  if (i != entries.length - 1) const SizedBox(height: 10),
+                ],
               ],
-            )
-          else
-            FutureBuilder<List<AppUsageEntry>>(
-              future: _query,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return Text(
-                    '正在读取使用情况…',
-                    style: TextStyle(fontSize: 11.5, color: surfaces.faint),
-                  );
-                }
-                final entries = (snapshot.data ?? const <AppUsageEntry>[])
-                    .take(5)
-                    .toList();
-                if (entries.isEmpty) {
-                  return Text(
-                    '这个周期还没有可用的使用记录。Android 的使用情况通常需要间隔一段时间才会汇总。',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.55,
-                      color: surfaces.faint,
-                    ),
-                  );
-                }
-                final maxMinutes = entries.first.minutes.toDouble();
-                return Column(
-                  children: [
-                    for (final entry in entries) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              entry.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: context.onSurface,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${entry.minutes} 分钟',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: surfaces.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      SoftProgressBar(
-                        value: maxMinutes <= 0 ? 0 : entry.minutes / maxMinutes,
-                        height: 4,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(height: 9),
-                    ],
-                  ],
-                );
-              },
             ),
-        ],
-      ),
+          );
+        },
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSectionHeader(
+          title: '应用使用',
+          subtitle: supported
+              ? 'Android 系统使用情况 · ${widget.range.label}'
+              : '仅 Android 支持',
+          icon: Icons.apps_rounded,
+          trailing: supported
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_hasAccess == true) ...[
+                      AppPillButton(
+                        label: '全部应用',
+                        onPressed: () {
+                          final (start, end) = _bounds;
+                          showAppUsageDetails(
+                            context,
+                            start: start,
+                            end: end,
+                            label: widget.range.label,
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    CircleIconButton(
+                      icon: Icons.refresh_rounded,
+                      onPressed: _loadingAccess ? null : _loadAccess,
+                      tooltip: '刷新使用情况',
+                      size: 32,
+                    ),
+                  ],
+                )
+              : null,
+        ),
+        body,
+      ],
     );
   }
 }
 
+class _AppUsageRow extends StatelessWidget {
+  const _AppUsageRow({required this.entry, required this.ratio});
+
+  final AppUsageEntry entry;
+  final double ratio;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                entry.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${entry.minutes} 分钟',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: surfaces.muted,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SoftProgressBar(value: ratio, height: 5, color: scheme.primary),
+      ],
+    );
+  }
+}
+
+/// 今日概览 Hero：主题 primaryContainer 渐变 + ProgressRing。
+/// 只使用当前主题色板，深浅色与纯黑模式下都保持可读。
 class _TodayHero extends StatelessWidget {
   const _TodayHero({
     required this.minutes,
@@ -896,6 +987,7 @@ class _TodayHero extends StatelessWidget {
     required this.streak,
     required this.goal,
     required this.progress,
+    required this.now,
   });
 
   final int minutes;
@@ -903,208 +995,168 @@ class _TodayHero extends StatelessWidget {
   final int streak;
   final int goal;
   final double progress;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    const cream = Color(0xFFFFF6EE);
-    const softCream = Color(0xFFF6D8C8);
-    final done = minutes >= goal;
-    final remaining = math.max(0, goal - minutes);
-    return SoftCard(
-      radius: 18,
-      padding: const EdgeInsets.all(22),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [surfaces.heroStart, surfaces.heroEnd],
-      ),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
-      child: Stack(
+    final scheme = Theme.of(context).colorScheme;
+    final dark = context.isDark;
+    final onHero = scheme.onPrimaryContainer;
+    final softHero = Color.lerp(
+      scheme.primaryContainer,
+      scheme.surface,
+      dark ? 0.38 : 0.46,
+    )!;
+    final clamped = progress.clamp(0.0, 1.0);
+    final percent = (clamped * 100).round();
+    final goalReached = goal > 0 && minutes >= goal;
+    final remaining = goal <= 0 ? 0 : math.max(0, goal - minutes);
+    final String status;
+    if (goal <= 0) {
+      status = '还没有设置今日目标。';
+    } else if (goalReached) {
+      status = '今日目标达成，给自己一点奖励吧。';
+    } else {
+      status = '距离今日目标还差 $remaining 分钟';
+    }
+
+    final ring = ProgressRing(
+      progress: clamped,
+      size: 124,
+      strokeWidth: 10,
+      padding: 4,
+      progressColor: onHero,
+      trackColor: onHero.withValues(alpha: 0.14),
+      center: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Positioned(
-            right: -46,
-            top: -58,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppPalette.apricot.withValues(alpha: 0.28),
-                    AppPalette.apricot.withValues(alpha: 0),
-                  ],
-                ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$minutes',
+              style: TextStyle(
+                fontSize: 30,
+                height: 1.05,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.6,
+                color: onHero,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          '今天',
-                          style: TextStyle(
-                            fontSize: 12,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.w600,
-                            color: softCream.withValues(alpha: 0.8),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${DateTime.now().month}月${DateTime.now().day}日',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: softCream.withValues(alpha: 0.55),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          '$minutes',
-                          style: const TextStyle(
-                            fontSize: 52,
-                            height: 1,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -1,
-                            color: cream,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '分钟',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: softCream.withValues(alpha: 0.8),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 14,
-                      runSpacing: 6,
-                      children: [
-                        _HeroMeta(
-                          icon: Icons.local_florist_rounded,
-                          text: '$sessions 颗番茄',
-                        ),
-                        _HeroMeta(
-                          icon: Icons.local_fire_department_rounded,
-                          text: '连续 $streak 天',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: Container(
-                        height: 6,
-                        color: Colors.white.withValues(alpha: 0.14),
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: progress.clamp(0.0, 1.0),
-                          child: Container(
-                            decoration: const BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [Color(0xFFFFD9A8), Color(0xFFFF8A65)],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    Text(
-                      done ? '今日目标达成，给自己一点奖励吧。' : '距离今日目标还差 $remaining 分钟',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: softCream.withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: ProgressRing(
-                  progress: progress.clamp(0.0, 1.0),
-                  size: 96,
-                  strokeWidth: 8,
-                  trackColor: Colors.white.withValues(alpha: 0.18),
-                  progressColor: const Color(0xFFFF8A65),
-                  center: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${(progress.clamp(0.0, 1.0) * 100).round()}%',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: context.onSurface,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        '目标',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: context.surfaces.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          const SizedBox(height: 2),
+          Text(
+            '分钟',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: onHero.withValues(alpha: 0.66),
+            ),
           ),
         ],
       ),
     );
-  }
-}
 
-class _HeroMeta extends StatelessWidget {
-  const _HeroMeta({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    const softCream = Color(0xFFF6D8C8);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: softCream.withValues(alpha: 0.75)),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 11,
-            color: softCream.withValues(alpha: 0.8),
-          ),
-        ),
-      ],
+    return SoftCard(
+      radius: AppRadii.dialog,
+      padding: const EdgeInsets.all(18),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [scheme.primaryContainer, softHero],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 430;
+          final details = Column(
+            crossAxisAlignment: wide
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+                children: [
+                  Text(
+                    '今日专注',
+                    style: TextStyle(
+                      fontSize: 18,
+                      height: 1.25,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: onHero,
+                    ),
+                  ),
+                  AppBadge(
+                    label: '完成 $percent%',
+                    icon: Icons.track_changes_rounded,
+                    color: onHero,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${now.month}月${now.day}日 · $status',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: wide ? TextAlign.start : TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: onHero.withValues(alpha: 0.72),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+                children: [
+                  AppBadge(
+                    label: '$sessions 颗番茄',
+                    icon: Icons.local_florist_rounded,
+                    color: onHero,
+                  ),
+                  AppBadge(
+                    label: '连续 $streak 天',
+                    icon: Icons.local_fire_department_rounded,
+                    color: onHero,
+                  ),
+                  AppBadge(
+                    label: '目标 $goal 分钟',
+                    icon: Icons.flag_rounded,
+                    color: onHero,
+                  ),
+                ],
+              ),
+            ],
+          );
+          if (wide) {
+            return Row(
+              children: [
+                ring,
+                const SizedBox(width: 20),
+                Expanded(child: details),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              ring,
+              const SizedBox(height: 14),
+              details,
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
+/// 三项累计指标：连续专注 / 本周番茄 / 累计专注。
 class _StatStrip extends StatelessWidget {
   const _StatStrip({
     required this.streak,
@@ -1118,107 +1170,59 @@ class _StatStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    return SoftCard(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 15),
-      radius: 16,
-      child: Row(
-        children: [
-          _StripItem(
-            icon: Icons.local_fire_department_rounded,
-            value: '$streak',
-            unit: '天',
-            label: '连续专注',
-            color: AppPalette.tomato,
-          ),
-          _StripDivider(color: surfaces.border),
-          _StripItem(
-            icon: Icons.local_florist_rounded,
-            value: '$weekSessions',
-            unit: '颗',
-            label: '本周番茄',
-            color: AppPalette.apricot,
-          ),
-          _StripDivider(color: surfaces.border),
-          _StripItem(
-            icon: Icons.hourglass_bottom_rounded,
-            value: compactMinutes(totalMinutes),
-            unit: compactMinutesUnit(totalMinutes),
-            label: '累计专注',
-            color: AppPalette.plum,
-          ),
-        ],
+    final scheme = Theme.of(context).colorScheme;
+    final tiles = <Widget>[
+      AppMetricTile(
+        label: '连续专注',
+        value: '$streak',
+        unit: '天',
+        icon: Icons.local_fire_department_rounded,
+        accent: scheme.primary,
       ),
-    );
-  }
-}
-
-class _StripItem extends StatelessWidget {
-  const _StripItem({
-    required this.icon,
-    required this.value,
-    required this.unit,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String value;
-  final String unit;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    return Expanded(
-      child: Column(
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(height: 7),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+      AppMetricTile(
+        label: '本周番茄',
+        value: '$weekSessions',
+        unit: '颗',
+        icon: Icons.local_florist_rounded,
+        accent: scheme.tertiary,
+      ),
+      AppMetricTile(
+        label: '累计专注',
+        value: compactMinutes(totalMinutes),
+        unit: compactMinutesUnit(totalMinutes),
+        icon: Icons.hourglass_bottom_rounded,
+        accent: scheme.secondary,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 420) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.visible,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontSize: 21,
-                    height: 1,
-                    fontWeight: FontWeight.w700,
-                    color: context.onSurface,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+              Row(
+                children: [
+                  Expanded(child: tiles[0]),
+                  const SizedBox(width: 10),
+                  Expanded(child: tiles[1]),
+                ],
               ),
-              const SizedBox(width: 2),
-              Text(
-                unit,
-                style: TextStyle(fontSize: 9.5, color: surfaces.muted),
-              ),
+              const SizedBox(height: 10),
+              Row(children: [Expanded(child: tiles[2])]),
             ],
-          ),
-          const SizedBox(height: 5),
-          Text(label, style: TextStyle(fontSize: 10, color: surfaces.faint)),
-        ],
-      ),
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: tiles[0]),
+            const SizedBox(width: 10),
+            Expanded(child: tiles[1]),
+            const SizedBox(width: 10),
+            Expanded(child: tiles[2]),
+          ],
+        );
+      },
     );
-  }
-}
-
-class _StripDivider extends StatelessWidget {
-  const _StripDivider({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(width: 1, height: 42, color: color.withValues(alpha: 0.7));
   }
 }
 
@@ -1229,55 +1233,38 @@ class _RecentSessions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 17, 18, 12),
-      radius: 18,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle(
-            title: '最近记录',
-            subtitle: '一颗一颗，都算数',
-            trailing: sessions.isEmpty
-                ? null
-                : Text(
-                    '${sessions.length} 条',
-                    style: TextStyle(fontSize: 11, color: surfaces.faint),
-                  ),
-          ),
-          const SizedBox(height: 10),
-          if (sessions.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Row(
-                children: [
-                  const TomatoMark(size: 42),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      '还没有专注记录。\n去专注页，种下今天的第一颗番茄吧。',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.6,
-                        color: surfaces.muted,
-                      ),
-                    ),
-                  ),
-                ],
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSectionHeader(
+          title: '最近记录',
+          subtitle: '一颗一颗，都算数',
+          icon: Icons.history_rounded,
+          trailing: sessions.isEmpty ? null : _SectionTrailing('${sessions.length} 条'),
+        ),
+        if (sessions.isEmpty)
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: EmptyState(
+              icon: Icon(
+                Icons.local_florist_rounded,
+                size: 38,
+                color: scheme.primary,
               ),
-            )
-          else
-            for (var i = 0; i < sessions.length; i += 1) ...[
-              _SessionRow(session: sessions[i]),
-              if (i != sessions.length - 1)
-                Divider(
-                  height: 1,
-                  color: surfaces.border.withValues(alpha: 0.6),
-                ),
+              title: '还没有专注记录',
+              message: '去专注页，种下今天的第一颗番茄吧。',
+            ),
+          )
+        else
+          AppGroup(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            children: [
+              for (final session in sessions) _SessionRow(session: session),
             ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -1292,24 +1279,15 @@ class _SessionRow extends StatelessWidget {
     final surfaces = context.surfaces;
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Row(
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(
-                alpha: context.isDark ? 0.18 : 0.09,
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.local_florist_rounded,
-              size: 17,
-              color: scheme.primary,
-            ),
+          AppIconBox(
+            icon: Icons.local_florist_rounded,
+            size: 36,
+            iconSize: 17,
+            radius: 12,
+            color: scheme.primary,
           ),
           const SizedBox(width: 11),
           Expanded(
@@ -1320,12 +1298,16 @@ class _SessionRow extends StatelessWidget {
                   session.taskTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w500),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   '${relativeDayLabel(session.endedAt)} ${clockLabel(session.endedAt)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 10.5, color: surfaces.faint),
                 ),
               ],
@@ -1343,6 +1325,36 @@ class _SessionRow extends StatelessWidget {
           ),
           const SizedBox(width: 2),
           Text('分钟', style: TextStyle(fontSize: 9.5, color: surfaces.faint)),
+        ],
+      ),
+    );
+  }
+}
+
+class _FooterQuote extends StatelessWidget {
+  const _FooterQuote();
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.eco_rounded, size: 13, color: surfaces.faint),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              '种下的时间，终会发芽。',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                letterSpacing: 0.4,
+                color: surfaces.faint,
+              ),
+            ),
+          ),
         ],
       ),
     );
