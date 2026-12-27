@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import '../../focus/views/session_page.dart';
 import '../../guard/services/auto_lock_service.dart';
 import '../../guard/views/guard_page.dart';
 import '../../growth/views/growth_page.dart';
+import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_controller.dart';
 import '../../settings/views/settings_page.dart';
 import '../../stats/views/stats_page.dart';
@@ -40,6 +42,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   ];
 
   int _index = 0;
+
+  /// 懒加载：页面第一次被访问时才构建，之后保留状态（滚动位置、筛选等）。
+  final Set<int> _visited = <int>{0};
+
   PomodoroController? _timer;
   SyncController? _sync;
   SettingsController? _settings;
@@ -239,9 +245,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _goTo(int index) {
-    if (index == _index) return;
+    final target = index.clamp(0, _destinations.length - 1);
+    if (target == _index) return;
     HapticFeedback.selectionClick();
-    setState(() => _index = index);
+    setState(() {
+      _index = target;
+      _visited.add(target);
+    });
   }
 
   Future<void> _startFocusForTask(Task task) async {
@@ -253,21 +263,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       return;
     }
     await launchFocusSession(context, task: task, resetPaused: true);
-  }
-
-  Widget _navRow() {
-    return Row(
-      children: [
-        for (var i = 0; i < _destinations.length; i += 1)
-          Expanded(
-            child: _NavItem(
-              destination: _destinations[i],
-              selected: i == _index,
-              onTap: () => _goTo(i),
-            ),
-          ),
-      ],
-    );
   }
 
   void _openSettings() {
@@ -288,21 +283,48 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
+  void _toggleQuickTheme() {
+    final controller = context.read<SettingsController>();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    controller.setThemeMode(dark ? AppThemeMode.light : AppThemeMode.dark);
+    HapticFeedback.selectionClick();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
+    final settings = context.select<SettingsController, AppSettings>(
+      (controller) => controller.settings,
+    );
+    final floatingNav = settings.floatingNav;
+    final glass = settings.glassEffects;
+
+    Widget pageAt(int index, Widget child) {
+      if (!_visited.contains(index)) return const SizedBox.shrink();
+      return TickerMode(
+        enabled: index == _index,
+        child: KeyedSubtree(key: ValueKey<int>(index), child: child),
+      );
+    }
+
     final pages = <Widget>[
-      TodayPage(
-        onOpenGrowth: () => _goTo(1),
-        onOpenGuard: () => _goTo(2),
-        onOpenFocus: _openFocus,
-        onOpenTasks: _openTasks,
+      pageAt(
+        0,
+        TodayPage(
+          onOpenGrowth: () => _goTo(1),
+          onOpenGuard: () => _goTo(2),
+          onOpenFocus: _openFocus,
+          onOpenTasks: _openTasks,
+          onStartTask: _startFocusForTask,
+        ),
       ),
-      const GrowthPage(),
-      GuardPage(onOpenSettings: _openSettings),
-      const StatsPage(),
-      const SettingsPage(),
+      pageAt(1, const GrowthPage()),
+      pageAt(2, GuardPage(onOpenSettings: _openSettings)),
+      pageAt(3, const StatsPage()),
+      pageAt(4, const SettingsPage()),
     ];
+    final stack = _FadeIndexedStack(index: _index, children: pages);
+
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -318,12 +340,32 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     destinations: _destinations,
                     index: _index,
                     onSelected: _goTo,
+                    dark: Theme.of(context).brightness == Brightness.dark,
+                    onToggleTheme: _toggleQuickTheme,
                   ),
-                  Expanded(child: pages[_index.clamp(0, pages.length - 1)]),
+                  Expanded(child: stack),
                 ],
               );
             }
-            return pages[_index.clamp(0, pages.length - 1)];
+            if (!floatingNav) return stack;
+            final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+            return Stack(
+              children: [
+                Positioned.fill(child: stack),
+                if (!keyboardOpen)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _FloatingNav(
+                      destinations: _destinations,
+                      index: _index,
+                      onSelected: _goTo,
+                      glass: glass,
+                    ),
+                  ),
+              ],
+            );
           },
         ),
         bottomNavigationBar: LayoutBuilder(
@@ -331,16 +373,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             final landscape =
                 constraints.maxWidth >= 900 &&
                 constraints.maxWidth > constraints.maxHeight;
-            if (landscape) return const SizedBox.shrink();
-            return Container(
-              decoration: BoxDecoration(
-                color: surfaces.nav,
-                border: Border(top: BorderSide(color: surfaces.border)),
-              ),
-              child: SafeArea(
-                top: false,
-                child: SizedBox(height: 62, child: _navRow()),
-              ),
+            if (landscape || floatingNav) return const SizedBox.shrink();
+            return _DockedNav(
+              destinations: _destinations,
+              index: _index,
+              onSelected: _goTo,
+              backgroundColor: scheme.surfaceContainerLow,
             );
           },
         ),
@@ -354,43 +392,7 @@ class _SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: AppBackground(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 16, 0),
-                child: Row(
-                  children: [
-                    CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      tooltip: '返回',
-                      size: 40,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '设置',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: context.surfaces.muted,
-                      ),
-                    ),
-                    const Spacer(),
-                    const SizedBox(width: 40),
-                  ],
-                ),
-              ),
-              const Expanded(child: SettingsPage()),
-            ],
-          ),
-        ),
-      ),
-    );
+    return _SubPageScaffold(title: '设置', child: const SettingsPage());
   }
 }
 
@@ -399,43 +401,7 @@ class _FocusScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: AppBackground(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 16, 0),
-                child: Row(
-                  children: [
-                    CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      tooltip: '返回',
-                      size: 40,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '计时与待办',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: context.surfaces.muted,
-                      ),
-                    ),
-                    const Spacer(),
-                    const SizedBox(width: 40),
-                  ],
-                ),
-              ),
-              const Expanded(child: FocusPage()),
-            ],
-          ),
-        ),
-      ),
-    );
+    return const _SubPageScaffold(title: '计时与待办', child: FocusPage());
   }
 }
 
@@ -446,6 +412,23 @@ class _TasksScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _SubPageScaffold(
+      title: '全部待办',
+      child: TasksPage(onStartFocus: onStartFocus),
+    );
+  }
+}
+
+/// 二级页外壳：返回按钮 + 小标题，内容页自身仍使用 PageHeader 大标题。
+class _SubPageScaffold extends StatelessWidget {
+  const _SubPageScaffold({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: AppBackground(
@@ -454,7 +437,7 @@ class _TasksScreen extends StatelessWidget {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 16, 0),
+                padding: const EdgeInsets.fromLTRB(12, 8, 16, 0),
                 child: Row(
                   children: [
                     CircleIconButton(
@@ -463,21 +446,19 @@ class _TasksScreen extends StatelessWidget {
                       size: 40,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 12),
                     Text(
-                      '全部待办',
+                      title,
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: context.surfaces.muted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: surfaces.muted,
                       ),
                     ),
-                    const Spacer(),
-                    const SizedBox(width: 40),
                   ],
                 ),
               ),
-              Expanded(child: TasksPage(onStartFocus: onStartFocus)),
+              Expanded(child: child),
             ],
           ),
         ),
@@ -486,103 +467,160 @@ class _TasksScreen extends StatelessWidget {
   }
 }
 
+/// 桌面侧栏：品牌区 + 分组导航 + 底部外观快捷切换。
 class _SideNav extends StatelessWidget {
   const _SideNav({
     required this.destinations,
     required this.index,
     required this.onSelected,
+    required this.dark,
+    required this.onToggleTheme,
   });
 
   final List<_Destination> destinations;
   final int index;
   final ValueChanged<int> onSelected;
+  final bool dark;
+  final VoidCallback onToggleTheme;
 
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      width: 196,
+      width: 236,
       decoration: BoxDecoration(
-        color: surfaces.nav,
-        border: Border(right: BorderSide(color: surfaces.border)),
+        color: scheme.surfaceContainerLow,
+        border: Border(
+          right: BorderSide(color: surfaces.border.withValues(alpha: 0.35)),
+        ),
       ),
       child: SafeArea(
+        right: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
               child: Row(
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(12),
                     child: Image.asset(
                       'assets/icon/app_icon.png',
-                      width: 30,
-                      height: 30,
+                      width: 38,
+                      height: 38,
                     ),
                   ),
-                  const SizedBox(width: 9),
-                  Text('落·番茄', style: Theme.of(context).textTheme.titleMedium),
-                ],
-              ),
-            ),
-            for (var i = 0; i < destinations.length; i += 1)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 2,
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => onSelected(i),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: i == index
-                          ? Theme.of(context).colorScheme.primary
-                                .withValues(alpha: 0.08)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          i == index
-                              ? destinations[i].selectedIcon
-                              : destinations[i].icon,
-                          size: 19,
-                          color: i == index
-                              ? Theme.of(context).colorScheme.primary
-                              : surfaces.muted,
-                        ),
-                        const SizedBox(width: 10),
                         Text(
-                          destinations[i].label,
+                          '落·番茄',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '专注工作台',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: i == index
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                            color: i == index
-                                ? Theme.of(context).colorScheme.primary
-                                : surfaces.muted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.faint,
                           ),
                         ),
                       ],
                     ),
                   ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+              child: Text(
+                '工作台',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: surfaces.faint,
                 ),
               ),
-            const Spacer(),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  for (var i = 0; i < destinations.length; i += 1)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: _SidebarTile(
+                        destination: destinations[i],
+                        selected: i == index,
+                        onTap: () => onSelected(i),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                '番茄 ToDo 增强工作台',
-                style: TextStyle(fontSize: 10, color: surfaces.faint),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Material(
+                    color: surfaces.cardMuted.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(18),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onToggleTheme,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              dark
+                                  ? Icons.light_mode_rounded
+                                  : Icons.dark_mode_rounded,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                dark ? '切换到浅色' : '切换到深色',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      '番茄 ToDo 增强工作台 · Beta',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, color: surfaces.faint),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -592,12 +630,226 @@ class _SideNav extends StatelessWidget {
   }
 }
 
-class _Destination {
-  const _Destination(this.label, this.icon, this.selectedIcon);
+class _SidebarTile extends StatelessWidget {
+  const _SidebarTile({
+    required this.destination,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final String label;
-  final IconData icon;
-  final IconData selectedIcon;
+  final _Destination destination;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final surfaces = context.surfaces;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: destination.label,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: selected ? scheme.primaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(
+                    selected
+                        ? destination.selectedIcon
+                        : destination.icon,
+                    size: 20,
+                    color: selected
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      destination.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected
+                            ? scheme.onPrimaryContainer
+                            : scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (selected)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.onPrimaryContainer.withValues(alpha: 0.55),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 移动端悬浮胶囊导航（FlClash 风格）。外层安全区留白由这里负责。
+class _FloatingNav extends StatelessWidget {
+  const _FloatingNav({
+    required this.destinations,
+    required this.index,
+    required this.onSelected,
+    required this.glass,
+  });
+
+  final List<_Destination> destinations;
+  final int index;
+  final ValueChanged<int> onSelected;
+  final bool glass;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final surfaces = context.surfaces;
+    final borderRadius = BorderRadius.circular(28);
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      child: Row(
+        children: [
+          for (var i = 0; i < destinations.length; i += 1)
+            Expanded(
+              child: _NavItem(
+                destination: destinations[i],
+                selected: i == index,
+                onTap: () => onSelected(i),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    Widget bar;
+    if (glass) {
+      bar = ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: surfaces.nav.withValues(alpha: context.isDark ? 0.72 : 0.82),
+              borderRadius: borderRadius,
+              border: Border.all(
+                color: surfaces.border.withValues(alpha: 0.55),
+              ),
+            ),
+            child: row,
+          ),
+        ),
+      );
+    } else {
+      bar = DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces.nav,
+          borderRadius: borderRadius,
+          border: Border.all(color: surfaces.border.withValues(alpha: 0.55)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: context.isDark ? 0.35 : 0.10),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: row,
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 64,
+              decoration: BoxDecoration(
+                borderRadius: borderRadius,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: borderRadius,
+                clipBehavior: Clip.antiAlias,
+                child: bar,
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DockedNav extends StatelessWidget {
+  const _DockedNav({
+    required this.destinations,
+    required this.index,
+    required this.onSelected,
+    required this.backgroundColor,
+  });
+
+  final List<_Destination> destinations;
+  final int index;
+  final ValueChanged<int> onSelected;
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return Container(
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        border: Border(
+          top: BorderSide(color: surfaces.border.withValues(alpha: 0.45)),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: Row(
+            children: [
+              for (var i = 0; i < destinations.length; i += 1)
+                Expanded(
+                  child: _NavItem(
+                    destination: destinations[i],
+                    selected: i == index,
+                    onTap: () => onSelected(i),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _NavItem extends StatelessWidget {
@@ -613,47 +865,114 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       selected: selected,
       button: true,
       label: destination.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? scheme.primary.withValues(alpha: context.isDark ? 0.18 : 0.10)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(17),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                selected ? destination.selectedIcon : destination.icon,
-                size: 22,
-                color: selected ? scheme.primary : surfaces.muted,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: selected ? scheme.primaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(22),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    selected ? destination.selectedIcon : destination.icon,
+                    size: 21,
+                    color: selected
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    destination.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.2,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 3),
-              Text(
-                destination.label,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  height: 1.2,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? scheme.primary : surfaces.muted,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Destination {
+  const _Destination(this.label, this.icon, this.selectedIcon);
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
+
+/// 保留各页状态，切换 Tab 时整体淡入 220ms。
+class _FadeIndexedStack extends StatefulWidget {
+  const _FadeIndexedStack({required this.index, required this.children});
+
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<_FadeIndexedStack> createState() => _FadeIndexedStackState();
+}
+
+class _FadeIndexedStackState extends State<_FadeIndexedStack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      value: 1,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _FadeIndexedStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+      child: IndexedStack(
+        index: widget.index,
+        children: widget.children,
       ),
     );
   }

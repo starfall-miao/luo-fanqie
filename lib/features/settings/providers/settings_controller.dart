@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 
 import '../../../core/storage/key_value_storage.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/decor/background_pattern.dart';
 import '../models/app_settings.dart';
 
@@ -162,6 +163,15 @@ class SettingsController extends ChangeNotifier {
 
   void setThemeMode(AppThemeMode value) =>
       _apply(_settings.copyWith(themeMode: value));
+
+  void setColorSeed(AppColorSeed value) =>
+      _apply(_settings.copyWith(colorSeed: value));
+
+  void setPureBlack(bool value) =>
+      _apply(_settings.copyWith(pureBlack: value));
+
+  void setFloatingNav(bool value) =>
+      _apply(_settings.copyWith(floatingNav: value));
 
   void setPrimaryMode(PrimaryMode value) =>
       _apply(_settings.copyWith(primaryMode: value));

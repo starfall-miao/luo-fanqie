@@ -14,11 +14,18 @@ class LuoFanqieApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>();
+    final appSettings = settings.settings;
     return MaterialApp(
       title: '落·番茄',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.lightTheme(
+        seed: appSettings.colorSeed,
+        pureBlack: appSettings.pureBlack,
+      ),
+      darkTheme: AppTheme.darkTheme(
+        seed: appSettings.colorSeed,
+        pureBlack: appSettings.pureBlack,
+      ),
       themeMode: settings.themeMode,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
