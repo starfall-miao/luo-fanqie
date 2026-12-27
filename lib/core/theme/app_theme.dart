@@ -10,7 +10,6 @@
 // 取色，不再硬编码暖色背景。
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// 八套可选种子色。每套都给出浅色主色与深色主色，
 /// 其余角色由 Material 3 的 seed 算法推导。

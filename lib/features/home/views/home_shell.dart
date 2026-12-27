@@ -644,7 +644,6 @@ class _SidebarTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final surfaces = context.surfaces;
     return Semantics(
       selected: selected,
       button: true,
@@ -724,7 +723,6 @@ class _FloatingNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final surfaces = context.surfaces;
     final borderRadius = BorderRadius.circular(28);
     final row = Padding(
