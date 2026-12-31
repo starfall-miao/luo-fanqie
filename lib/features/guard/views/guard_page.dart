@@ -1012,7 +1012,7 @@ class _ImportSheet extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '打开番茄ToDo → 点击悬浮的『导入此页』→ 回落后预览确认',
+                        '打开番茄ToDo → 点击悬浮的「导入此页」→ 回落后预览确认',
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.5,

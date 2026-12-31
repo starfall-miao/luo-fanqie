@@ -60,7 +60,7 @@ class _IndependentFocusPageState extends State<IndependentFocusPage> {
                 child: PageHeader(
                   eyebrow: '独立模式',
                   title: '独立专注',
-                  subtitle: '内置番茄钟、待办规划与专注记录，不依赖番茄 ToDo',
+                  subtitle: '内置番茄钟与待办，不依赖番茄 ToDo',
                   trailing: InfoPill(
                     icon: Icons.local_fire_department_rounded,
                     label: '${stats.streak} 天',

@@ -33,7 +33,7 @@
 
 `lib/features/focus/views/focus_workspace_page.dart` 的 `IndependentFocusPage`：
 
-- 页头：`PageHeader(eyebrow: '独立模式', title: '独立专注', subtitle: '内置番茄钟、待办规划与专注记录，不依赖番茄 ToDo')`；
+- 页头：`PageHeader(eyebrow: '独立模式', title: '独立专注', subtitle: '内置番茄钟与待办，不依赖番茄 ToDo')`；
   右侧胶囊显示连续专注天数。
 - 页头下方 `AppSegmented`（最大宽约 440）：「专注计时」/「待办」，默认专注计时。
 - 主体用 `IndexedStack` 保留两页状态：
