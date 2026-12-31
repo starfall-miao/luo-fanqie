@@ -233,7 +233,7 @@ class _TasksPageState extends State<TasksPage> {
               .toList();
 
     final actions = _buildHeaderActions(tasks.isNotEmpty);
-    final Widget header = embedded
+    final Widget header = widget.embedded
         ? AppSectionHeader(
             title: '待办清单',
             subtitle: '管理今天要推进的事',
@@ -248,7 +248,7 @@ class _TasksPageState extends State<TasksPage> {
           );
 
     final content = SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, embedded ? 4 : 14, 20, 110),
+      padding: EdgeInsets.fromLTRB(20, widget.embedded ? 4 : 14, 20, 110),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1200),
@@ -394,7 +394,7 @@ class _TasksPageState extends State<TasksPage> {
       ),
     );
 
-    if (embedded) return content;
+    if (widget.embedded) return content;
     return SafeArea(bottom: false, child: content);
   }
 }
