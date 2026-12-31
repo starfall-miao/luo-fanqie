@@ -33,9 +33,13 @@ IconData _kindIcon(TaskKind kind) => switch (kind) {
 };
 
 class TasksPage extends StatefulWidget {
-  const TasksPage({super.key, this.onStartFocus});
+  const TasksPage({super.key, this.onStartFocus, this.embedded = false});
 
   final ValueChanged<Task>? onStartFocus;
+
+  /// 作为「独立专注」工作台的子页嵌入时为 true：
+  /// 隐藏本页的大标题页头，改用 [AppSectionHeader] 呈现，且不再套 SafeArea。
+  final bool embedded;
 
   @override
   State<TasksPage> createState() => _TasksPageState();
@@ -171,6 +175,38 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
+  /// 页头操作按钮行：多选 / 新建任务。
+  /// 完整页与独立模式共用同一行，保证 tooltip 与按钮尺寸完全一致。
+  Widget _buildHeaderActions(bool hasTasks) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasTasks || _selectionMode)
+          CircleIconButton(
+            icon: _selectionMode
+                ? Icons.close_rounded
+                : Icons.checklist_rounded,
+            tooltip: _selectionMode ? '退出多选' : '多选',
+            size: 42,
+            onPressed: _selectionMode
+                ? _exitSelection
+                : () => setState(() {
+                    _selectionMode = true;
+                    _selectedIds.clear();
+                  }),
+          ),
+        const SizedBox(width: 8),
+        CircleIconButton(
+          icon: Icons.add_rounded,
+          tooltip: '新建任务',
+          size: 48,
+          filled: true,
+          onPressed: () => showTaskEditor(context),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<TaskController>();
@@ -196,186 +232,170 @@ class _TasksPageState extends State<TasksPage> {
               )
               .toList();
 
-    return SafeArea(
-      bottom: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1200),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PageHeader(
-                  eyebrow: '任务',
-                  title: '待办清单',
-                  subtitle: '今天要推进的事，一件一件完成。',
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (tasks.isNotEmpty || _selectionMode)
-                        CircleIconButton(
-                          icon: _selectionMode
-                              ? Icons.close_rounded
-                              : Icons.checklist_rounded,
-                          tooltip: _selectionMode ? '退出多选' : '多选',
-                          size: 42,
-                          onPressed: _selectionMode
-                              ? _exitSelection
-                              : () => setState(() {
-                                  _selectionMode = true;
-                                  _selectedIds.clear();
-                                }),
-                        ),
-                      const SizedBox(width: 8),
-                      CircleIconButton(
-                        icon: Icons.add_rounded,
-                        tooltip: '新建任务',
-                        size: 48,
-                        filled: true,
-                        onPressed: () => showTaskEditor(context),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_selectionMode) ...[
-                  const SizedBox(height: 14),
-                  _SelectionBar(
-                    selectedCount: _selectedIds.length,
-                    totalCount: visible.length,
-                    onSelectAll: () => _selectAll(visible),
-                    onComplete: () => _completeSelected(controller),
-                    onDelete: () => _deleteSelected(controller),
-                  ),
-                ],
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppMetricTile(
-                        label: '进行中',
-                        value: '${controller.pendingCount}',
-                        unit: '项',
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: AppMetricTile(
-                        label: '预计番茄',
-                        value: '${controller.pendingEstimatedPomodoros}',
-                        unit: '颗',
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: AppMetricTile(
-                        label: '今日完成',
-                        value: '${controller.completedTodayCount}',
-                        unit: '项',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppSegmented<_TaskFilter>(
-                        segments: [
-                          AppSegment(
-                            value: _TaskFilter.all,
-                            label: '全部 ${tasks.length}',
-                          ),
-                          AppSegment(
-                            value: _TaskFilter.pending,
-                            label: '待办 ${controller.pendingCount}',
-                          ),
-                          AppSegment(
-                            value: _TaskFilter.completed,
-                            label: '完成 $completedCount',
-                          ),
-                        ],
-                        selected: _filter,
-                        onChanged: (value) => setState(() => _filter = value),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    CircleIconButton(
-                      icon: _searching
-                          ? Icons.close_rounded
-                          : Icons.search_rounded,
-                      tooltip: _searching ? '收起搜索' : '搜索待办',
-                      size: 40,
-                      onPressed: _toggleSearch,
-                    ),
-                  ],
-                ),
-                if (_searching) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _searchController,
-                    autofocus: true,
-                    textInputAction: TextInputAction.search,
-                    onChanged: (value) => setState(() => _query = value),
-                    decoration: InputDecoration(
-                      hintText: '搜索标题、标签或备注',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: '清除搜索',
-                              onPressed: _clearQuery,
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                            ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (visible.isEmpty) {
-                      return _EmptyTasks(
-                        filter: _filter,
-                        searching: query.isNotEmpty,
-                        onClearSearch: _clearQuery,
-                      );
-                    }
-                    final wide = constraints.maxWidth >= 760;
-                    if (wide) {
-                      final width = (constraints.maxWidth - 12) / 2;
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 10,
-                        children: [
-                          for (final task in visible)
-                            SizedBox(
-                              width: width,
-                              child: _buildTile(
-                                context,
-                                task,
-                                selectedTaskId,
-                              ),
-                            ),
-                        ],
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (var i = 0; i < visible.length; i += 1) ...[
-                          _buildTile(context, visible[i], selectedTaskId),
-                          if (i != visible.length - 1)
-                            const SizedBox(height: 10),
-                        ],
-                      ],
-                    );
-                  },
+    final actions = _buildHeaderActions(tasks.isNotEmpty);
+    final Widget header = embedded
+        ? AppSectionHeader(
+            title: '待办清单',
+            subtitle: '管理今天要推进的事',
+            icon: Icons.checklist_rounded,
+            trailing: actions,
+          )
+        : PageHeader(
+            eyebrow: '任务',
+            title: '待办清单',
+            subtitle: '今天要推进的事，一件一件完成。',
+            trailing: actions,
+          );
+
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, embedded ? 4 : 14, 20, 110),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              if (_selectionMode) ...[
+                const SizedBox(height: 14),
+                _SelectionBar(
+                  selectedCount: _selectedIds.length,
+                  totalCount: visible.length,
+                  onSelectAll: () => _selectAll(visible),
+                  onComplete: () => _completeSelected(controller),
+                  onDelete: () => _deleteSelected(controller),
                 ),
               ],
-            ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppMetricTile(
+                      label: '进行中',
+                      value: '${controller.pendingCount}',
+                      unit: '项',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AppMetricTile(
+                      label: '预计番茄',
+                      value: '${controller.pendingEstimatedPomodoros}',
+                      unit: '颗',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AppMetricTile(
+                      label: '今日完成',
+                      value: '${controller.completedTodayCount}',
+                      unit: '项',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppSegmented<_TaskFilter>(
+                      segments: [
+                        AppSegment(
+                          value: _TaskFilter.all,
+                          label: '全部 ${tasks.length}',
+                        ),
+                        AppSegment(
+                          value: _TaskFilter.pending,
+                          label: '待办 ${controller.pendingCount}',
+                        ),
+                        AppSegment(
+                          value: _TaskFilter.completed,
+                          label: '完成 $completedCount',
+                        ),
+                      ],
+                      selected: _filter,
+                      onChanged: (value) => setState(() => _filter = value),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  CircleIconButton(
+                    icon: _searching
+                        ? Icons.close_rounded
+                        : Icons.search_rounded,
+                    tooltip: _searching ? '收起搜索' : '搜索待办',
+                    size: 40,
+                    onPressed: _toggleSearch,
+                  ),
+                ],
+              ),
+              if (_searching) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: '搜索标题、标签或备注',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '清除搜索',
+                            onPressed: _clearQuery,
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (visible.isEmpty) {
+                    return _EmptyTasks(
+                      filter: _filter,
+                      searching: query.isNotEmpty,
+                      onClearSearch: _clearQuery,
+                    );
+                  }
+                  final wide = constraints.maxWidth >= 760;
+                  if (wide) {
+                    final width = (constraints.maxWidth - 12) / 2;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: [
+                        for (final task in visible)
+                          SizedBox(
+                            width: width,
+                            child: _buildTile(
+                              context,
+                              task,
+                              selectedTaskId,
+                            ),
+                          ),
+                      ],
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (var i = 0; i < visible.length; i += 1) ...[
+                        _buildTile(context, visible[i], selectedTaskId),
+                        if (i != visible.length - 1)
+                          const SizedBox(height: 10),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
     );
+
+    if (embedded) return content;
+    return SafeArea(bottom: false, child: content);
   }
 }
 

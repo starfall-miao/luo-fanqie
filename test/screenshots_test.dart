@@ -36,7 +36,7 @@ void main() {
 
       await expectLater(
         find.byType(HomeShell),
-        matchesGoldenFile('goldens/01-today.png'),
+        matchesGoldenFile('goldens/01-independent-focus.png'),
       );
 
       await tester.tap(find.byIcon(Icons.trending_up_rounded).first);
@@ -71,7 +71,7 @@ void main() {
       await _pumpApp(tester, _seedStorage(themeMode: AppThemeMode.dark));
       await expectLater(
         find.byType(HomeShell),
-        matchesGoldenFile('goldens/05-today-dark.png'),
+        matchesGoldenFile('goldens/05-independent-dark.png'),
       );
     } finally {
       debugDisableShadows = true;
@@ -120,8 +120,6 @@ void main() {
       try {
         await _prepare(tester, logicalSize: const Size(1280, 800));
         await _pumpApp(tester, _seedStorage());
-        await tester.tap(find.text('计时').first);
-        await tester.pumpAndSettle();
         await tester.tap(find.byIcon(Icons.play_arrow_rounded));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
@@ -181,16 +179,16 @@ void main() {
     }
   }, skip: !_runGoldens);
 
-  testWidgets('生成计时页截图', (tester) async {
+  testWidgets('生成待办页面截图', (tester) async {
     debugDisableShadows = false;
     try {
       await _prepare(tester);
       await _pumpApp(tester, _seedStorage());
-      await tester.tap(find.text('计时').first);
+      await tester.tap(find.text('待办').first);
       await tester.pumpAndSettle();
       await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/10-focus.png'),
+        find.byType(HomeShell),
+        matchesGoldenFile('goldens/10-tasks.png'),
       );
     } finally {
       debugDisableShadows = true;
@@ -222,6 +220,24 @@ void main() {
     skip: !_runGoldens,
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  testWidgets('生成导入数据面板截图', (tester) async {
+    debugDisableShadows = false;
+    try {
+      await _prepare(tester);
+      await _pumpApp(tester, _seedStorage());
+      await tester.tap(find.byIcon(Icons.shield_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('导入数据'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/14-import-sheet.png'),
+      );
+    } finally {
+      debugDisableShadows = true;
+    }
+  }, skip: !_runGoldens);
 }
 
 Future<void> _prepare(

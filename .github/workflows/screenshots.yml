@@ -34,20 +34,23 @@ jobs:
           set -euo pipefail
           mkdir -p screenshots
           cp test/goldens/*.png screenshots/
-          cp test/goldens/01-today.png docs/screenshots/01-today.png
+          cp test/goldens/01-independent-focus.png docs/screenshots/01-independent-focus.png
           cp test/goldens/02-growth.png docs/screenshots/02-growth.png
           cp test/goldens/03-guard.png docs/screenshots/03-guard.png
           cp test/goldens/04-data.png docs/screenshots/04-data.png
-          cp test/goldens/05-today-dark.png docs/screenshots/05-today-dark.png
+          cp test/goldens/05-independent-dark.png docs/screenshots/05-independent-dark.png
           cp test/goldens/06-stats-full.png docs/screenshots/06-stats-full.png
           cp test/goldens/07-task-editor.png docs/screenshots/07-task-editor.png
           cp test/goldens/08-wide-dashboard.png docs/screenshots/08-wide-dashboard.png
           cp test/goldens/09-settings.png docs/screenshots/09-settings.png
-          cp test/goldens/10-focus.png docs/screenshots/10-focus.png
+          cp test/goldens/10-tasks.png docs/screenshots/10-tasks.png
           cp test/goldens/11-session.png docs/screenshots/11-session.png
           cp test/goldens/12-appearance.png docs/screenshots/12-appearance.png
           cp test/goldens/13-wide-ocean-dark.png docs/screenshots/13-wide-ocean-dark.png
-          cp test/goldens/01-today.png docs/preview/today.png
+          cp test/goldens/14-import-sheet.png docs/screenshots/14-import-sheet.png
+          cp test/goldens/01-independent-focus.png docs/preview/independent-focus.png
+          cp test/goldens/10-tasks.png docs/preview/tasks.png
+          cp test/goldens/14-import-sheet.png docs/preview/import-sheet.png
           cp test/goldens/02-growth.png docs/preview/growth.png
           cp test/goldens/03-guard.png docs/preview/guard.png
           cp test/goldens/04-data.png docs/preview/stats.png

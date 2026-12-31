@@ -1,5 +1,8 @@
 # 落·番茄 UI 改版说明（v2.3）
 
+> 注：v2.4 已重构一级导航（独立专注 × 守护并列、移除主模式与今日页），当前信息架构以
+> [ui-layout-v2.4.md](ui-layout-v2.4.md) 为准；本文保留 v2.3 的视觉体系、组件与逐页样式说明。
+
 本次改版参考 [FlClash](https://github.com/concord-net/FlClash) 与界面库
 [prism_ui](https://github.com/chen08209/prism_ui) 的设计语言，对「落·番茄」做整体视觉与交互升级：
 

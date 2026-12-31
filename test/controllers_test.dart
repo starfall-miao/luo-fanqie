@@ -248,7 +248,6 @@ void main() {
         targetAppPackage: 'com.example.app',
         targetAppLabel: '示例应用',
         backgroundPattern: BackgroundPattern.contours,
-        primaryMode: PrimaryMode.standalone,
       );
       final restored = AppSettings.decode(settings.encode());
       expect(restored.autoLockEnabled, isTrue);
@@ -261,7 +260,17 @@ void main() {
       expect(restored.targetAppPackage, 'com.example.app');
       expect(restored.targetAppLabel, '示例应用');
       expect(restored.backgroundPattern, BackgroundPattern.contours);
-      expect(restored.primaryMode, PrimaryMode.standalone);
+    });
+
+    test('旧设置里的 primaryMode 字段被安静忽略，不再影响导航', () {
+      final decoded = AppSettings.fromJson(<String, dynamic>{
+        'focusMinutes': 30,
+        'primaryMode': 'standalone',
+        'themeMode': 'dark',
+      });
+      expect(decoded.focusMinutes, 30);
+      expect(decoded.themeMode, AppThemeMode.dark);
+      expect(decoded.toJson().containsKey('primaryMode'), isFalse);
     });
 
     test('损坏的设置数据回退默认值', () {
