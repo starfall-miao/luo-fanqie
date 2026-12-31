@@ -105,6 +105,6 @@ Android 悬浮按钮（`TomatoCaptureAccessibilityService`）：
 
 ## 6. 验证
 
-- GitHub Actions PR：`flutter analyze` + `flutter test`。
-- 截图：`RUN_GOLDENS=true` 生成独立专注 / 守护 / 成长 / 数据 / 设置 / 待办 / 导入面板等新版 golden。
+- GitHub Actions PR：`flutter analyze` 0 issues；`flutter test` 60 passed / 10 skipped（golden 测试默认跳过）。
+- 截图：`RUN_GOLDENS=true` 重新生成 14 张 golden（独立专注 / 守护 / 成长 / 数据 / 设置 / 待办 / 导入面板等）。
 - 合并 main 后由 CI 构建 universal 与分 ABI APK，发布 v2.4.0 Beta。
