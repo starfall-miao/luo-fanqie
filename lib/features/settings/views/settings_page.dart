@@ -279,46 +279,6 @@ class _SettingsPageState extends State<SettingsPage> {
           todayMinutes: stats.todayMinutes,
         ),
         const SizedBox(height: 8),
-        const AppSectionHeader(
-          title: '主模式',
-          subtitle: '决定首页更强调联动守护，还是独立工作台',
-          icon: Icons.explore_outlined,
-        ),
-        SoftCard(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppSegmented<PrimaryMode>(
-                segments: [
-                  for (final mode in PrimaryMode.values)
-                    AppSegment<PrimaryMode>(
-                      value: mode,
-                      label: mode.label,
-                      icon: mode == PrimaryMode.guard
-                          ? Icons.shield_outlined
-                          : Icons.timer_outlined,
-                    ),
-                ],
-                selected: settings.primaryMode,
-                onChanged: settingsController.setPrimaryMode,
-              ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  settings.primaryMode.hint,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.45,
-                    color: surfaces.muted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
         AppGroup(
           children: [
             AppSettingRow(
@@ -883,11 +843,11 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.info_outline_rounded,
               title: '版本',
               subtitle: '落·番茄',
-              value: '2.3.0',
+              value: '2.4.0',
               onTap: () => showLicensePage(
                 context: context,
                 applicationName: '落·番茄',
-                applicationVersion: '2.3.0',
+                applicationVersion: '2.4.0',
                 applicationLegalese: '把时间种成番茄。',
               ),
             ),

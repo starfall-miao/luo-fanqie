@@ -9,7 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_background.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/tomato_mark.dart';
-import '../../focus/views/focus_page.dart';
+import '../../focus/views/focus_workspace_page.dart';
 import '../../focus/views/lock_session_page.dart';
 import '../../focus/views/session_page.dart';
 import '../../guard/services/auto_lock_service.dart';
@@ -20,10 +20,8 @@ import '../../settings/providers/settings_controller.dart';
 import '../../settings/views/settings_page.dart';
 import '../../stats/views/stats_page.dart';
 import '../../sync/providers/sync_controller.dart';
-import '../../tasks/views/tasks_page.dart';
 import '../../tasks/models/task.dart';
 import '../../timer/providers/pomodoro_controller.dart';
-import '../../today/views/today_page.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -34,9 +32,9 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   static const _destinations = <_Destination>[
-    _Destination('今日', Icons.today_outlined, Icons.today_rounded),
-    _Destination('成长', Icons.trending_up_rounded, Icons.trending_up_rounded),
+    _Destination('独立专注', Icons.timer_outlined, Icons.timer_rounded),
     _Destination('守护', Icons.shield_outlined, Icons.shield_rounded),
+    _Destination('成长', Icons.trending_up_rounded, Icons.trending_up_rounded),
     _Destination('数据', Icons.insights_outlined, Icons.insights_rounded),
     _Destination('我的', Icons.person_outline_rounded, Icons.person_rounded),
   ];
@@ -270,19 +268,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         .push(MaterialPageRoute<void>(builder: (_) => const _SettingsScreen()));
   }
 
-  void _openFocus() {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const _FocusScreen()));
-  }
-
-  void _openTasks() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => _TasksScreen(onStartFocus: _startFocusForTask),
-      ),
-    );
-  }
-
   void _toggleQuickTheme() {
     final controller = context.read<SettingsController>();
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -310,16 +295,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final pages = <Widget>[
       pageAt(
         0,
-        TodayPage(
-          onOpenGrowth: () => _goTo(1),
-          onOpenGuard: () => _goTo(2),
-          onOpenFocus: _openFocus,
-          onOpenTasks: _openTasks,
-          onStartTask: _startFocusForTask,
-        ),
+        IndependentFocusPage(onStartFocus: _startFocusForTask),
       ),
-      pageAt(1, const GrowthPage()),
-      pageAt(2, GuardPage(onOpenSettings: _openSettings)),
+      pageAt(1, GuardPage(onOpenSettings: _openSettings)),
+      pageAt(2, const GrowthPage()),
       pageAt(3, const StatsPage()),
       pageAt(4, const SettingsPage()),
     ];
@@ -393,29 +372,6 @@ class _SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _SubPageScaffold(title: '设置', child: const SettingsPage());
-  }
-}
-
-class _FocusScreen extends StatelessWidget {
-  const _FocusScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _SubPageScaffold(title: '计时与待办', child: FocusPage());
-  }
-}
-
-class _TasksScreen extends StatelessWidget {
-  const _TasksScreen({required this.onStartFocus});
-
-  final ValueChanged<Task> onStartFocus;
-
-  @override
-  Widget build(BuildContext context) {
-    return _SubPageScaffold(
-      title: '全部待办',
-      child: TasksPage(onStartFocus: onStartFocus),
-    );
   }
 }
 
@@ -525,7 +481,7 @@ class _SideNav extends StatelessWidget {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          '专注工作台',
+                          '独立专注 × 守护',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -540,23 +496,23 @@ class _SideNav extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
-              child: Text(
-                '工作台',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: surfaces.faint,
-                ),
-              ),
-            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
-                  for (var i = 0; i < destinations.length; i += 1)
+                  _SidebarGroupLabel(label: '专注与守护', surfaces: surfaces),
+                  for (var i = 0; i < 2 && i < destinations.length; i += 1)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: _SidebarTile(
+                        destination: destinations[i],
+                        selected: i == index,
+                        onTap: () => onSelected(i),
+                      ),
+                    ),
+                  const SizedBox(height: 10),
+                  _SidebarGroupLabel(label: '成长与回顾', surfaces: surfaces),
+                  for (var i = 2; i < destinations.length; i += 1)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: _SidebarTile(
@@ -624,6 +580,30 @@ class _SideNav extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 侧栏分组标签：把「专注与守护」和「成长与回顾」在视觉上分开。
+class _SidebarGroupLabel extends StatelessWidget {
+  const _SidebarGroupLabel({required this.label, required this.surfaces});
+
+  final String label;
+  final AppSurfaceColors surfaces;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: surfaces.faint,
         ),
       ),
     );

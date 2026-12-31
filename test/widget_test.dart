@@ -29,38 +29,42 @@ Future<void> _pumpApp(
   await tester.pumpAndSettle();
 }
 
-Future<void> _openLegacyFocus(WidgetTester tester) async {
-  await tester.tap(find.text('计时').first);
-  await tester.pumpAndSettle();
-}
-
-Future<void> _openLegacyTasks(WidgetTester tester) async {
+Future<void> _openIndependentTasks(WidgetTester tester) async {
   await tester.tap(find.text('待办').first);
   await tester.pumpAndSettle();
 }
 
+Future<void> _startIndependentFocus(WidgetTester tester) async {
+  final play = find.byIcon(Icons.play_arrow_rounded);
+  await tester.ensureVisible(play);
+  await tester.pumpAndSettle();
+  await tester.tap(play);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('今日工作台展示集成、成长与旧模块入口', (tester) async {
+  testWidgets('独立专注与守护并列，初始展示完整独立工作台', (tester) async {
     await _pumpApp(tester);
 
-    expect(find.text('今天，先做最重要的一件事'), findsOneWidget);
-    expect(find.text('番茄 ToDo 联动'), findsOneWidget);
-    expect(find.text('今日成长'), findsOneWidget);
-    expect(find.text('计时'), findsOneWidget);
+    expect(find.text('独立专注'), findsWidgets);
+    expect(find.text('独立模式'), findsOneWidget);
+    expect(find.text('专注计时'), findsOneWidget);
     expect(find.text('待办'), findsOneWidget);
-    expect(find.text('今日'), findsWidgets);
+    expect(find.text('25:00'), findsOneWidget);
+    expect(find.text('守护'), findsWidgets);
     expect(find.text('成长'), findsWidgets);
     expect(find.text('数据'), findsWidgets);
+    expect(find.text('我的'), findsWidgets);
+    // 守护内容不再混进独立专注首页。
+    expect(find.text('番茄 ToDo 联动'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('从今日进入旧专注并开始暂停', (tester) async {
+  testWidgets('独立专注可直接开始并暂停计时', (tester) async {
     await _pumpApp(tester);
-    await _openLegacyFocus(tester);
     expect(find.text('25:00'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
-    await tester.pumpAndSettle();
+    await _startIndependentFocus(tester);
     expect(find.byType(SessionPage), findsOneWidget);
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
 
@@ -70,9 +74,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('从今日进入待办并新建', (tester) async {
+  testWidgets('独立专注内切换待办并新建任务', (tester) async {
     await _pumpApp(tester);
-    await _openLegacyTasks(tester);
+    await _openIndependentTasks(tester);
     expect(find.text('待办清单'), findsOneWidget);
 
     await tester.tap(find.byTooltip('新建任务'));
@@ -119,7 +123,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('数据和我的入口可用', (tester) async {
+  testWidgets('守护页导入数据入口带图标并可打开导入弹层', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byIcon(Icons.shield_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('导入数据'), findsOneWidget);
+    expect(find.byIcon(Icons.download_rounded), findsWidgets);
+    expect(find.text('番茄ToDo 页面导入'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('导入数据'));
+    await tester.pumpAndSettle();
+    expect(find.text('导入番茄 ToDo 数据'), findsOneWidget);
+    expect(find.textContaining('点击悬浮'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('数据和我的入口可用，设置不再有主模式', (tester) async {
     await _pumpApp(tester);
     await tester.tap(find.byIcon(Icons.insights_outlined));
     await tester.pumpAndSettle();
@@ -128,6 +148,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
     await tester.pumpAndSettle();
     expect(find.text('偏好设置'), findsOneWidget);
+    expect(find.text('主模式'), findsNothing);
     await tester.ensureVisible(find.text('专注增强'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('专注增强'));
@@ -136,19 +157,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('横屏侧边栏可以进入完整待办与数据', (tester) async {
+  testWidgets('横屏侧栏分组展示独立专注与守护，并可切换待办与数据', (tester) async {
     await _pumpApp(
       tester,
       logicalSize: const Size(1280, 800),
       devicePixelRatio: 2,
     );
-    expect(find.text('今天，先做最重要的一件事'), findsOneWidget);
+    expect(find.text('独立专注'), findsWidgets);
+    expect(find.text('专注与守护'), findsOneWidget);
+    expect(find.text('成长与回顾'), findsOneWidget);
 
     await tester.tap(find.text('待办').first);
     await tester.pumpAndSettle();
     expect(find.text('待办清单'), findsOneWidget);
-    await tester.tap(find.byTooltip('返回').first);
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('数据').first);
     await tester.pumpAndSettle();
@@ -158,8 +179,10 @@ void main() {
 
   testWidgets('锁机入口打开时长选择', (tester) async {
     await _pumpApp(tester);
-    await _openLegacyFocus(tester);
-    await tester.tap(find.text('锁机专注'));
+    final lockButton = find.text('锁机专注');
+    await tester.ensureVisible(lockButton);
+    await tester.pumpAndSettle();
+    await tester.tap(lockButton);
     await tester.pumpAndSettle();
     expect(find.text('落落要把门关上啦'), findsOneWidget);
     await tester.tap(find.text('今天先不锁'));
@@ -174,9 +197,7 @@ void main() {
         'luo_fanqie.settings.v1': const AppSettings(strictMode: true).encode(),
       }),
     );
-    await _openLegacyFocus(tester);
-    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
-    await tester.pumpAndSettle();
+    await _startIndependentFocus(tester);
 
     expect(find.byType(SessionPage), findsOneWidget);
     expect(find.text('暂停 3 分钟'), findsOneWidget);
@@ -211,7 +232,8 @@ void main() {
       logicalSize: const Size(900, 600),
       devicePixelRatio: 2,
     );
-    expect(find.text('今天，先做最重要的一件事'), findsOneWidget);
+    expect(find.text('独立专注'), findsWidgets);
+    expect(find.text('专注计时'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

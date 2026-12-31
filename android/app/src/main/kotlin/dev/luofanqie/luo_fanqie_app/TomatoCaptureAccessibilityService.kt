@@ -39,10 +39,16 @@ class TomatoCaptureAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val packageName = event.packageName?.toString() ?: return
         val target = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_TARGET, "") ?: ""
-        if (target.isNotEmpty() && packageName == target) {
+        val eventPackage = event.packageName
+            ?.toString()
+            ?.takeIf { it.isNotEmpty() }
+        val rootPackage = rootInActiveWindow?.packageName?.toString()
+        val foreground = eventPackage ?: rootPackage
+        if (target.isNotEmpty() &&
+            (foreground == target || rootPackage == target)
+        ) {
             showButton()
         } else {
             hideButton()
@@ -65,8 +71,20 @@ class TomatoCaptureAccessibilityService : AccessibilityService() {
             text = "导入此页"
             textSize = 12f
             setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            setCompoundDrawablesWithIntrinsicBounds(
+                R.drawable.ic_import_data,
+                0,
+                0,
+                0,
+            )
+            compoundDrawablePadding = dp(6)
+            setPadding(dp(14), 0, dp(16), 0)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#D45137"))
+                setColor(Color.parseColor("#C63F22"))
                 cornerRadius = dp(18).toFloat()
             }
             setOnClickListener {
@@ -83,7 +101,7 @@ class TomatoCaptureAccessibilityService : AccessibilityService() {
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             x = dp(12)
-            y = dp(120)
+            y = statusBarHeight() + dp(72)
         }
         try {
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager)
@@ -145,6 +163,22 @@ class TomatoCaptureAccessibilityService : AccessibilityService() {
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    private fun statusBarHeight(): Int {
+        val resId = resources.getIdentifier(
+            "status_bar_height",
+            "dimen",
+            "android",
+        )
+        if (resId > 0) {
+            try {
+                return resources.getDimensionPixelSize(resId)
+            } catch (_: Exception) {
+                // 个别 ROM 不暴露状态栏尺寸，回退到兜底值。
+            }
+        }
+        return dp(24)
+    }
 
     companion object {
         private const val PREFS = "luo_fanqie_capture"

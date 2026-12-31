@@ -27,7 +27,11 @@ import 'widgets/timer_dial.dart';
 /// 其余信息（任务卡、目标卡、今日足迹、今日建议）使用统一的 SoftCard 层级。
 /// 宽屏下左右两栏，窄屏单栏。
 class FocusPage extends StatelessWidget {
-  const FocusPage({super.key});
+  const FocusPage({super.key, this.embedded = false});
+
+  /// 作为「独立专注」工作台的子页嵌入时为 true：
+  /// 隐藏本页的大标题页头，也不再额外套一层 SafeArea（由外层负责）。
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -49,95 +53,93 @@ class FocusPage extends StatelessWidget {
         ? 0.0
         : stats.todayMinutes / settings.dailyGoalMinutes;
 
-    return SafeArea(
-      bottom: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1180),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= 780;
-                final dialSize = wide
-                    ? math.min(360.0, screenHeight * 0.46)
-                    : dialMax;
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, embedded ? 4 : 14, 20, 110),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 780;
+              final dialSize = wide
+                  ? math.min(360.0, screenHeight * 0.46)
+                  : dialMax;
 
-                final header = _FocusHeader(
-                  now: now,
-                  sessionsToday: stats.todaySessions,
-                );
-                final stage = _TimerStage(
-                  timer: timer,
-                  rounds: settings.roundsPerLongBreak,
-                  taskTitle: selected?.title,
-                  maxSize: dialSize,
-                );
-                final taskCard = _FocusTaskCard(timer: timer, task: selected);
-                final goalCard = _GoalCard(
-                  todayMinutes: stats.todayMinutes,
-                  todaySessions: stats.todaySessions,
-                  streak: stats.streak,
-                  goalMinutes: settings.dailyGoalMinutes,
-                  progress: goalProgress,
-                );
-                final todayCard = _TodayFocusCard(stats: stats, now: now);
-                final tipCard = _FocusTipCard(phase: timer.phase);
+              final header = _FocusHeader(
+                now: now,
+                sessionsToday: stats.todaySessions,
+              );
+              final stage = _TimerStage(
+                timer: timer,
+                rounds: settings.roundsPerLongBreak,
+                taskTitle: selected?.title,
+                maxSize: dialSize,
+              );
+              final taskCard = _FocusTaskCard(timer: timer, task: selected);
+              final goalCard = _GoalCard(
+                todayMinutes: stats.todayMinutes,
+                todaySessions: stats.todaySessions,
+                streak: stats.streak,
+                goalMinutes: settings.dailyGoalMinutes,
+                progress: goalProgress,
+              );
+              final todayCard = _TodayFocusCard(stats: stats, now: now);
+              final tipCard = _FocusTipCard(phase: timer.phase);
 
-                if (!wide) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      header,
-                      const SizedBox(height: 14),
-                      stage,
-                      const SizedBox(height: 12),
-                      taskCard,
-                      const SizedBox(height: 12),
-                      goalCard,
-                      const SizedBox(height: 12),
-                      todayCard,
-                      const SizedBox(height: 12),
-                      tipCard,
-                    ],
-                  );
-                }
-
+              if (!wide) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    header,
-                    const SizedBox(height: 18),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 6, child: stage),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          flex: 5,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              taskCard,
-                              const SizedBox(height: 12),
-                              goalCard,
-                              const SizedBox(height: 12),
-                              todayCard,
-                              const SizedBox(height: 12),
-                              tipCard,
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                    if (!embedded) ...[header, const SizedBox(height: 14)],
+                    stage,
+                    const SizedBox(height: 12),
+                    taskCard,
+                    const SizedBox(height: 12),
+                    goalCard,
+                    const SizedBox(height: 12),
+                    todayCard,
+                    const SizedBox(height: 12),
+                    tipCard,
                   ],
                 );
-              },
-            ),
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!embedded) ...[header, const SizedBox(height: 18)],
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 6, child: stage),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            taskCard,
+                            const SizedBox(height: 12),
+                            goalCard,
+                            const SizedBox(height: 12),
+                            todayCard,
+                            const SizedBox(height: 12),
+                            tipCard,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
+
+    if (embedded) return content;
+    return SafeArea(bottom: false, child: content);
   }
 }
 

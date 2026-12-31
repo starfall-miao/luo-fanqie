@@ -173,9 +173,6 @@ class SettingsController extends ChangeNotifier {
   void setFloatingNav(bool value) =>
       _apply(_settings.copyWith(floatingNav: value));
 
-  void setPrimaryMode(PrimaryMode value) =>
-      _apply(_settings.copyWith(primaryMode: value));
-
   void setBackgroundPattern(BackgroundPattern value) =>
       _apply(_settings.copyWith(backgroundPattern: value));
 

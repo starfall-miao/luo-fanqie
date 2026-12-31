@@ -148,17 +148,36 @@ class _GuardPageState extends State<GuardPage> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  '预览抓取内容',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '选择要导入为成长项目的文字；原页面内容不会被修改。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: context.surfaces.muted,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const AppIconBox(
+                      icon: Icons.download_rounded,
+                      size: 40,
+                      iconSize: 20,
+                      radius: 13,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '预览抓取内容',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '选择要导入为成长项目的文字；原页面内容不会被修改。',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: context.surfaces.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Expanded(
@@ -227,6 +246,44 @@ class _GuardPageState extends State<GuardPage> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('已导入 ${selected.length} 项到成长模块')));
+  }
+
+  /// 打开导入入口弹层：说明步骤，并根据页面导入权限状态给出下一步操作。
+  Future<void> _openImportSheet(BuildContext context) async {
+    final settings = context.read<SettingsController>().settings;
+    final enabled = _captureEnabled == true;
+    final surfaces = context.surfaces;
+    final action = await showModalBottomSheet<_ImportSheetAction>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: surfaces.sheet,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadii.dialog),
+        ),
+      ),
+      constraints: const BoxConstraints(maxWidth: 620),
+      builder: (sheetContext) => _ImportSheet(
+        enabled: enabled,
+        onOpenSettings: () =>
+            Navigator.of(sheetContext).pop(_ImportSheetAction.openSettings),
+        onOpenTarget: () =>
+            Navigator.of(sheetContext).pop(_ImportSheetAction.openTarget),
+        onCheckPending: () =>
+            Navigator.of(sheetContext).pop(_ImportSheetAction.checkPending),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == _ImportSheetAction.openSettings) {
+      await _capture.openSettings();
+      if (mounted) await _loadStatuses();
+    } else if (action == _ImportSheetAction.checkPending) {
+      await _checkPendingCapture();
+    } else if (action == _ImportSheetAction.openTarget) {
+      await const TargetAppService().launch(settings.targetAppPackage);
+    }
   }
 
   Widget _buildOverview(
@@ -395,6 +452,20 @@ class _GuardPageState extends State<GuardPage> with WidgetsBindingObserver {
             spacing: 8,
             runSpacing: 8,
             children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: onHero,
+                  side: BorderSide(color: onHero.withValues(alpha: 0.24)),
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                ),
+                onPressed: () => _openImportSheet(context),
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: const Text('导入数据'),
+              ),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: onHero,
@@ -669,27 +740,35 @@ class _GuardPageState extends State<GuardPage> with WidgetsBindingObserver {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton(
+                  OutlinedButton.icon(
                     onPressed: () async {
                       await _capture.openSettings();
                       if (mounted) _loadStatuses();
                     },
-                    child: Text(enabled ? '无障碍设置' : '开启页面导入'),
+                    icon: Icon(
+                      enabled
+                          ? Icons.settings_rounded
+                          : Icons.accessibility_new_rounded,
+                      size: 18,
+                    ),
+                    label: Text(enabled ? '无障碍设置' : '开启页面导入'),
                   ),
-                  FilledButton.tonal(
+                  FilledButton.tonalIcon(
                     onPressed: () => const TargetAppService().launch(
                       settings.targetAppPackage,
                     ),
-                    child: const Text('打开番茄ToDo'),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('打开番茄ToDo'),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton(
+                child: TextButton.icon(
                   onPressed: _checkPendingCapture,
-                  child: const Text('检查已抓取内容'),
+                  icon: const Icon(Icons.fact_check_outlined, size: 18),
+                  label: const Text('检查已抓取内容'),
                 ),
               ),
             ],
@@ -717,11 +796,23 @@ class _GuardPageState extends State<GuardPage> with WidgetsBindingObserver {
       eyebrow: '守护',
       title: '把手机交给落落',
       subtitle: '检测番茄 ToDo、系统权限、锁机与白名单。',
-      trailing: CircleIconButton(
-        icon: Icons.refresh_rounded,
-        tooltip: '刷新权限状态',
-        size: 44,
-        onPressed: _loading ? null : _refreshAll,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleIconButton(
+            icon: Icons.download_rounded,
+            tooltip: '导入数据',
+            size: 40,
+            onPressed: () => _openImportSheet(context),
+          ),
+          const SizedBox(width: 8),
+          CircleIconButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新权限状态',
+            size: 40,
+            onPressed: _loading ? null : _refreshAll,
+          ),
+        ],
       ),
     );
     final overview = _buildOverview(
@@ -858,6 +949,158 @@ class _OverviewDivider extends StatelessWidget {
       height: 32,
       margin: const EdgeInsets.symmetric(horizontal: 6),
       color: color,
+    );
+  }
+}
+
+/// 导入弹层关闭后的后续动作。
+enum _ImportSheetAction { openSettings, openTarget, checkPending }
+
+/// 导入数据入口弹层：说明步骤，并根据页面导入权限状态给出下一步。
+class _ImportSheet extends StatelessWidget {
+  const _ImportSheet({
+    required this.enabled,
+    required this.onOpenSettings,
+    required this.onOpenTarget,
+    required this.onCheckPending,
+  });
+
+  final bool enabled;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onOpenTarget;
+  final VoidCallback onCheckPending;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: surfaces.border,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AppIconBox(
+                  icon: Icons.download_rounded,
+                  size: 42,
+                  iconSize: 21,
+                  radius: 14,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '导入番茄 ToDo 数据',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '打开番茄ToDo → 点击悬浮的「导入此页」→ 回落后预览确认',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.5,
+                          color: surfaces.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: surfaces.cardMuted,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: surfaces.muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '若没有待导入内容，请先到番茄ToDo 点击悬浮按钮。',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.5,
+                        color: surfaces.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (enabled) ...[
+                  FilledButton.icon(
+                    onPressed: onCheckPending,
+                    icon: const Icon(Icons.fact_check_outlined, size: 18),
+                    label: const Text('检查已抓取内容'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onOpenTarget,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('打开番茄ToDo'),
+                  ),
+                ] else ...[
+                  FilledButton.icon(
+                    onPressed: onOpenSettings,
+                    icon: const Icon(
+                      Icons.accessibility_new_rounded,
+                      size: 18,
+                    ),
+                    label: const Text('开启页面导入'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onOpenTarget,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('打开番茄ToDo'),
+                  ),
+                ],
+              ],
+            ),
+            if (enabled) ...[
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: onOpenSettings,
+                  icon: const Icon(Icons.settings_rounded, size: 18),
+                  label: const Text('无障碍设置'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
